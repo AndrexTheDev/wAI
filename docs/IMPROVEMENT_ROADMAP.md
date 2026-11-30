@@ -1725,3 +1725,19 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   CI-Jobs; die SSR-Regression und App-Intakeprüfung sind es. `verify`, Builds
   und weitere Share-/Backup-Tests liefen lokal grün. Echte Android-Deep-Links,
   ältere Empfänger und ein Hosting-Deployment sind nicht damit nachgewiesen.
+
+## Mergeprüfung: Screenshot-Workflow
+
+- Nach Merge von PR #52 war die Main-CI für Verify, kritische Browserfälle,
+  Android-Build und Trefferflächen grün; der Website-Build lief ohne Pages-Deploy.
+  Der Screenshot-Workflow scheiterte: Seine synthetische Spur verwendete das
+  alte Feld `at` und keine Genauigkeit, sodass die neue Hydrationsprüfung die
+  Testanker schützend ablehnte. Es handelte sich um Testdaten, nicht um einen
+  Nachweis über reale gespeicherte Anker.
+- Der Generator nutzt jetzt `t` und `accuracy`, behauptet keinen angemeldeten
+  OS-Timer und verwendet vorsichtigere Bildunterschriften. Fehlende Navigation
+  und doppelte Ansichten gelten als Fehler; der Screenshot-Workflow prüft die
+  relevanten Änderungen künftig auch im PR am tatsächlichen Test-Merge-Commit.
+- Neun synthetische Screenshots wurden gegen den lokal gebauten Webstand erzeugt;
+  dies ist weder ein visueller Freigabenachweis noch ein Android-Gerätetest.
+  Die Bilder müssen vor einer Store-Veröffentlichung weiterhin geprüft werden.
