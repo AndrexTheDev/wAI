@@ -84,7 +84,7 @@ Abo-Modell, kein Konto, keine Cloud.
 - Ein-Tipp-Sofortanker (Standort wird sofort persistiert, Editor danach)
 - Optional: Titel, Kategorie (Auto/Zelt/Treffpunkt/Werkzeug/Eingang/Natur/Sonstiges),
   Textnotiz, Zone/Tarif, Etagen-Label
-- Fotos: Kamera oder Galerie, jeweils mit Blickrichtung (Kompass) gespeichert
+- Fotos: Kamera oder Galerie als visueller Anhaltspunkt; eine verlässliche Aufnahmerichtung wird nicht ermittelt
 - Sprachnotiz: Aufnahme mit Dauer, Wiedergabe inline (Pro)
 - Mehrere aktive Anker: Liste, Suche, Kategorie-Filter, Favoriten, Sortierung
   (neueste/älteste/nächste/Name), Archiv
@@ -243,7 +243,7 @@ groups, (3) outdoor & travel users, (4) everyday forgetters, (5) event organiser
 and teams (licence bundles later).
 
 **Implemented.** One-tap anchors with optional title/category/note/zone/floor,
-camera + gallery photos with heading, voice notes, multi-anchor management with
+camera + gallery photos without a verified capture direction, voice notes, multi-anchor management with
 search/filter/sort/favourites/archive, multimodal guidance (compass, elevation
 beam, simplified breadcrumb trail, photo matching, 5-tier proximity feedback),
 multi-view, parking timer with local notifications, night mode + torch,

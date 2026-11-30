@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   canAddNote,
   canAddPhoto,
@@ -8,11 +8,16 @@ import {
   type AnchorCategory,
 } from '@wai/shared';
 import { useApp, makePhotoRef, makeVoiceRef } from '../store/AppStore';
+import { parkingConsent } from '../store/parkingConsent';
 import { useT } from '../i18n/useT';
+import { isKnownCategory } from './category';
 import { Sheet } from '../ui/Sheet';
 import { ConfirmDialog } from '../ui/Confirm';
 import { useToast } from '../ui/Toast';
-import { capturePhoto, startVoiceRecording, vibrate } from '../platform/native';
+import { startVoiceRecording, vibrate, type Recording } from '../platform/native';
+import { usePhotoCapture } from '../platform/usePhotoCapture';
+import { useVoicePlayback } from '../platform/useVoicePlayback';
+import { ReferencePhoto } from '../ui/ReferencePhoto';
 import {
   CATEGORY_ICONS,
   Camera,
@@ -36,7 +41,7 @@ const FLOOR_PRESETS = ['−3', '−2', '−1', 'EG', '1', '2', '3'];
 
 interface DraftState {
   name: string;
-  category: AnchorCategory;
+  category: string;
   note: string;
   zone: string;
   floorLabel: string;
@@ -81,17 +86,24 @@ export function AnchorEditor({
     removePhoto,
     addVoice,
     removeVoice,
-    sensors,
     fix,
     toggleFavorite,
     archiveAnchor,
   } = useApp();
   const toast = useToast();
   const [draft, setDraft] = useState<DraftState>(emptyDraft);
-  const [recording, setRecording] = useState<ReturnType<typeof startVoiceRecording> extends Promise<infer R> ? R : never>(null);
+  const [recording, setRecording] = useState<Recording | null>(null);
+  const [recordBusy, setRecordBusy] = useState(false);
+  const recordingRef = useRef<Recording | null>(null);
+  const busyRef = useRef(false);
+  const recordingGeneration = useRef(0);
   const [recordMs, setRecordMs] = useState(0);
-  const [playing, setPlaying] = useState<string | null>(null);
+  const voicePlayback = useVoicePlayback(open ? anchor?.id : undefined, () => toast.show(t('app.anchor.voiceUnavailable'), 'warn'));
+  const photoCapture = usePhotoCapture(open, anchor?.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [allowTimerDelete, setAllowTimerDelete] = useState<string | undefined>();
+
+  useEffect(() => { setConfirmDelete(false); setAllowTimerDelete(undefined); }, [anchor?.id, open]);
 
   useEffect(() => {
     if (!anchor) return;
@@ -103,6 +115,23 @@ export function AnchorEditor({
       floorLabel: anchor.floorLabel ?? '',
     });
   }, [anchor?.id, open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Closing, deleting, switching anchors or unmounting must release an active
+  // microphone and invalidate a permission prompt/stop result that resolves late.
+  useEffect(() => {
+    if (!open || !anchor?.id) return;
+    recordingGeneration.current++;
+    setRecording(null);
+    setRecordMs(0);
+    setRecordBusy(false);
+    busyRef.current = false;
+    return () => {
+      recordingGeneration.current++;
+      recordingRef.current?.cancel();
+      recordingRef.current = null;
+      busyRef.current = false;
+    };
+  }, [open, anchor?.id]);
 
   useEffect(() => {
     if (!recording) return;
@@ -153,50 +182,77 @@ export function AnchorEditor({
       onUpgrade(t('app.pro.mediaBanner'));
       return;
     }
-    const captured = await capturePhoto(source);
+    const captured = await photoCapture.take(source);
+    if (captured === undefined) return;
     if (!captured) {
       toast.show(t('app.errors.camera'), 'err');
       return;
     }
-    addPhoto(anchor.id, makePhotoRef(captured.stored, sensors.heading ?? undefined));
+    if (!addPhoto(anchor.id, makePhotoRef(captured.stored))) {
+      toast.show(t('app.anchor.mediaAttachFailed'), 'warn');
+      return;
+    }
     void vibrate('tap');
   };
 
   const onToggleRecording = async () => {
-    if (recording) {
-      const result = await recording.stop();
-      setRecording(null);
-      setRecordMs(0);
-      if (result) {
-        addVoice(anchor.id, makeVoiceRef(result.stored, result.durationMs, result.mime));
-        toast.show(t('app.anchor.voice'), 'ok');
+    if (busyRef.current) return;
+    const current = recordingRef.current;
+    if (!current) {
+      const check = canAddVoice(anchor, plan);
+      if (!check.allowed) {
+        onUpgrade(t('app.pro.voiceBanner'));
+        return;
       }
-      return;
     }
-    const check = canAddVoice(anchor, plan);
-    if (!check.allowed) {
-      onUpgrade(t('app.pro.voiceBanner'));
-      return;
+    const generation = recordingGeneration.current;
+    busyRef.current = true;
+    setRecordBusy(true);
+    try {
+      if (current) {
+        const result = await current.stop();
+        if (generation !== recordingGeneration.current) return;
+        recordingRef.current = null;
+        setRecording(null);
+        setRecordMs(0);
+        if (result) {
+          if (!addVoice(anchor.id, makeVoiceRef(result.stored, result.durationMs, result.mime))) {
+            toast.show(t('app.anchor.mediaAttachFailed'), 'warn');
+          } else {
+            toast.show(t('app.anchor.mediaAttachRequested'), 'info');
+          }
+        } else {
+          toast.show(t('app.errors.mic'), 'err');
+        }
+      } else {
+        const started = await startVoiceRecording();
+        if (generation !== recordingGeneration.current) {
+          started?.cancel();
+          return;
+        }
+        if (!started) {
+          toast.show(t('app.errors.mic'), 'err');
+          return;
+        }
+        recordingRef.current = started;
+        setRecordMs(0);
+        setRecording(started);
+      }
+    } catch {
+      if (generation === recordingGeneration.current) {
+        recordingRef.current?.cancel();
+        recordingRef.current = null;
+        setRecording(null);
+        toast.show(t('app.errors.mic'), 'err');
+      }
+    } finally {
+      if (generation === recordingGeneration.current) {
+        busyRef.current = false;
+        setRecordBusy(false);
+      }
     }
-    const started = await startVoiceRecording();
-    if (!started) {
-      toast.show(t('app.errors.mic'), 'err');
-      return;
-    }
-    setRecordMs(0);
-    setRecording(started);
   };
 
-  const playVoice = (url: string, id: string) => {
-    try {
-      const audio = new Audio(url);
-      setPlaying(id);
-      audio.onended = () => setPlaying(null);
-      void audio.play();
-    } catch {
-      setPlaying(null);
-    }
-  };
 
   return (
     <Sheet
@@ -240,6 +296,9 @@ export function AnchorEditor({
         {typeof anchor.accuracy === 'number' && ` · ±${Math.round(anchor.accuracy)} m`}
       </p>
 
+      {anchor.source === 'device-coarse' && <p className="muted">{t('app.permissions.coarseAnchor')}</p>}
+      {anchor.source === 'import' && anchor.accuracy === undefined && <p className="muted">{t('app.permissions.sharedAccuracyUnknown')}</p>}
+
       <label className="field">
         <span className="field__label">{t('app.anchor.name')}</span>
         <input
@@ -253,6 +312,7 @@ export function AnchorEditor({
 
       <div className="field">
         <span className="field__label">{t('app.anchor.category')}</span>
+        {!isKnownCategory(draft.category) && <p className="muted">{t('app.anchor.unknownCategoryEditor')}</p>}
         <div className="category-grid">
           {CATEGORIES.map((category) => {
             const Icon = CATEGORY_ICONS[category];
@@ -292,7 +352,7 @@ export function AnchorEditor({
         />
       </label>
 
-      {/* Level input: the elevation beam is useless without it, and in a car
+      {/* Level note: users can record a level explicitly; in a car
           park "Ebene 3" is the one fact people actually remember. Presets make
           it one tap instead of typing a minus sign on a phone keyboard. */}
       <div className="field">
@@ -336,25 +396,26 @@ export function AnchorEditor({
       <div className="field">
         <span className="field__label">{t('app.anchor.photo')}</span>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn--sm" onClick={() => void onAddPhoto('camera')}>
+          <button type="button" className="btn btn--sm" disabled={photoCapture.busy} onClick={() => void onAddPhoto('camera')}>
             <Camera size={15} /> {t('app.anchor.takePhoto')}
           </button>
-          <button type="button" className="btn btn--sm" onClick={() => void onAddPhoto('gallery')}>
+          <button type="button" className="btn btn--sm" disabled={photoCapture.busy} onClick={() => void onAddPhoto('gallery')}>
             {t('app.anchor.pickPhoto')}
           </button>
           {plan === 'free' && <span className="mini-badge mini-badge--pro">PRO ∞</span>}
         </div>
+        {photoCapture.busy && <p role="status" className="muted">{t('app.anchor.photoPending')}</p>}
         {anchor.photos.length > 0 && (
           <div className="photo-strip" style={{ marginTop: 8 }}>
             {anchor.photos.map((photo) => (
               <div key={photo.id} style={{ position: 'relative', flex: 'none' }}>
-                <img className="reference-photo" src={photo.file} alt={t('app.find.photoRef')} />
+                <ReferencePhoto file={photo.file} alt={t('app.find.photoRef')} />
                 <button
                   type="button"
                   className="icon-btn"
                   style={{ position: 'absolute', top: 4, right: 4, width: 26, height: 26, borderRadius: 8 }}
                   onClick={() => removePhoto(anchor.id, photo.id)}
-                  aria-label={t('common.ctaClose')}
+                  aria-label={t('app.anchor.removePhoto')}
                 >
                   <Cross size={12} />
                 </button>
@@ -372,10 +433,11 @@ export function AnchorEditor({
           <button
             type="button"
             className={`btn btn--sm ${recording ? 'btn--danger' : ''}`}
+            disabled={recordBusy}
             onClick={() => void onToggleRecording()}
           >
             {recording ? <StopMic size={15} /> : <Mic size={15} />}
-            {recording ? t('app.anchor.stopVoice') : t('app.anchor.recordVoice')}
+            {recordBusy ? t('common.loading') : recording ? t('app.anchor.stopVoice') : t('app.anchor.recordVoice')}
           </button>
           {recording && (
             <span className="mono" style={{ color: 'var(--danger)' }}>
@@ -383,14 +445,16 @@ export function AnchorEditor({
             </span>
           )}
         </div>
+        <p className="muted">{t('app.anchor.voiceCloseNote')}</p>
+        {(anchor.photos.length > 0 || anchor.voices.length > 0) && <p className="muted">{t('app.anchor.mediaRemovalNote')}</p>}
         {anchor.voices.length > 0 && (
           <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
             {anchor.voices.map((voice) => (
               <div key={voice.id} className="row" style={{ justifyContent: 'space-between' }}>
-                <button type="button" className="btn btn--xs" onClick={() => playVoice(voice.file, voice.id)}>
-                  <Play size={12} /> {playing === voice.id ? t('app.anchor.playing') : `${Math.round(voice.durationMs / 1000)}s`}
+                <button type="button" className="btn btn--xs" onClick={() => voicePlayback.play(voice.file, voice.id)}>
+                  <Play size={12} /> {voicePlayback.playing === voice.id ? t('app.anchor.playing') : `${Math.round(voice.durationMs / 1000)}s`}
                 </button>
-                <button type="button" className="icon-btn" onClick={() => removeVoice(anchor.id, voice.id)} aria-label={t('common.ctaClose')}>
+                <button type="button" className="icon-btn" onClick={() => removeVoice(anchor.id, voice.id)} aria-label={t('app.anchor.removeVoice')}>
                   <Trash size={14} />
                 </button>
               </div>
@@ -436,7 +500,7 @@ export function AnchorEditor({
             >
               {t('app.anchor.archive')}
             </button>
-            <button type="button" className="btn btn--sm btn--danger" onClick={() => setConfirmDelete(true)}>
+            <button type="button" className="btn btn--sm btn--danger" onClick={() => { setAllowTimerDelete(undefined); setConfirmDelete(true); }}>
               <Trash size={14} /> {t('app.anchor.delete')}
             </button>
           </div>
@@ -477,15 +541,33 @@ export function AnchorEditor({
       <ConfirmDialog
         open={confirmDelete}
         title={t('app.anchor.delete')}
-        body={t('app.anchor.deleteConfirm')}
+        body={<>
+          <p>{t('app.anchor.deleteConfirm')}</p>
+          {anchor.parking && <>
+            <p>{t('app.timer.deleteWarning')}</p>
+            <button type="button" className="btn btn--sm" onClick={() => {
+              setConfirmDelete(false);
+              setAllowTimerDelete(undefined);
+              const target = commit(true);
+              if (target) onTimer(target);
+            }}>{t('app.timer.openForStop')}</button>
+            <label className="confirm__check">
+              <input type="checkbox" checked={parkingConsent(anchor) !== undefined && allowTimerDelete === parkingConsent(anchor)} onChange={(event) => setAllowTimerDelete(event.target.checked ? parkingConsent(anchor) : undefined)} />
+              <span>{t('app.timer.deleteAnyway')}</span>
+            </label>
+          </>}
+        </>}
+        confirmDisabled={Boolean(anchor.parking) && allowTimerDelete !== parkingConsent(anchor)}
         confirmLabel={t('app.anchor.delete')}
         cancelLabel={t('common.ctaCancel')}
         danger
-        onCancel={() => setConfirmDelete(false)}
+        onCancel={() => { setConfirmDelete(false); setAllowTimerDelete(undefined); }}
         onConfirm={() => {
+          const result = deleteAnchor(anchor.id, allowTimerDelete);
+          if (result === 'parking') { setAllowTimerDelete(undefined); toast.show(t('app.timer.deleteWarning'), 'warn'); return; }
           setConfirmDelete(false);
-          deleteAnchor(anchor.id);
-          onClose();
+          setAllowTimerDelete(undefined);
+          if (result === 'deleted') onClose();
         }}
       />
     </Sheet>

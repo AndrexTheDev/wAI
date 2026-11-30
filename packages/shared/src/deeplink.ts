@@ -11,10 +11,11 @@
  *   wai://anchor/WAIX1.…                 app deep link
  *
  * Decision: the code travels in the **fragment**. Fragments are not part of an
- * HTTP request, so neither GitHub Pages nor any other host ever sees the
- * coordinates. That is the difference between "we don't analyse anything" and
- * "we couldn't, even if we wanted to".
+ * HTTP page request. The full link remains readable to recipients and apps
+ * through which it is shared. The legacy query form can reach the host.
  */
+
+import { MAX_SHARE_CODE_CHARS, MAX_SHARE_INPUT_CHARS } from './codec';
 
 export const SHARE_LINK_PATH = '/a/';
 export const APP_SCHEME = 'wai';
@@ -35,28 +36,34 @@ export function buildAppLink(code: string): string {
  * link, or the bare code. Returns `null` when no code is present.
  */
 export function extractShareCode(input: string): string | null {
+  if (input.length > MAX_SHARE_INPUT_CHARS) return null;
   const text = input.trim();
   if (!text) return null;
-  if (text.startsWith('WAIX1.')) return text.split(/\s/)[0];
+  if (text.startsWith('WAIX1.')) {
+    const code = text.split(/\s/)[0];
+    return code.length <= MAX_SHARE_CODE_CHARS ? code : null;
+  }
 
   // wai://anchor/WAIX1.…  (checked first: it also contains a "#" for intent URIs)
   const deep = /wai:\/\/anchor\/(WAIX1\.[A-Za-z0-9_-]+)/.exec(text);
-  if (deep) return deep[1];
+  if (deep) return deep[1].length <= MAX_SHARE_CODE_CHARS ? deep[1] : null;
 
   // intent://…/WAIX1.…#Intent;scheme=wai;…  (Android, with browser fallback)
   const intent = /intent:\/\/anchor\/(WAIX1\.[A-Za-z0-9_-]+)/.exec(text);
-  if (intent) return intent[1];
+  if (intent) return intent[1].length <= MAX_SHARE_CODE_CHARS ? intent[1] : null;
 
   // Fragment (our canonical form), then query parameter.
   const hashIndex = text.indexOf('#');
   if (hashIndex >= 0) {
     const fragment = text.slice(hashIndex + 1).trim();
-    if (fragment.startsWith('WAIX1.')) return fragment;
+    if (fragment.startsWith('WAIX1.')) return fragment.length <= MAX_SHARE_CODE_CHARS ? fragment : null;
   }
   const match = /[?&]code=([^&#\s]+)/.exec(text);
   if (match) {
-    const decoded = decodeURIComponent(match[1]);
-    if (decoded.startsWith('WAIX1.')) return decoded;
+    try {
+      const decoded = decodeURIComponent(match[1]);
+      if (decoded.startsWith('WAIX1.') && decoded.length <= MAX_SHARE_CODE_CHARS) return decoded;
+    } catch { return null; }
   }
   return null;
 }

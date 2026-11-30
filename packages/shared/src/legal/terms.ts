@@ -7,7 +7,7 @@ import type { LegalDocument } from './types';
 export const terms: LegalDocument = {
   slug: 'terms',
   updated: '2026-11-25',
-  version: '1.0',
+  version: '1.1',
   de: {
     title: 'Allgemeine Geschäftsbedingungen (AGB)',
     subtitle: 'Nutzungsbedingungen für die Android-App „wAI“ und die zugehörige Website',
@@ -82,7 +82,7 @@ export const terms: LegalDocument = {
               ['Gleichzeitige aktive Anker', 'bis 3', 'unbegrenzt'],
               ['Notizen pro Anker', '1 Foto oder Text', 'unbegrenzt'],
               ['Richtungs- und Distanz-Kompass', 'Ja', 'Ja'],
-              ['Etagen- und Höhen-Lotse', 'Ja', 'Ja'],
+              ['Höhenwerte und selbst eingetragene Etage', 'Ja', 'Ja'],
               ['Brotkrumen-Spur', 'Nein', 'Ja'],
               ['Multi-Ansicht', 'Nein', 'Ja'],
               ['Sprachnotizen', 'Nein', 'Ja'],
@@ -370,7 +370,7 @@ export const terms: LegalDocument = {
               ['Simultaneous active anchors', 'up to 3', 'unlimited'],
               ['Notes per anchor', '1 photo or text', 'unlimited'],
               ['Direction & distance compass', 'Yes', 'Yes'],
-              ['Floor & elevation beam', 'Yes', 'Yes'],
+              ['Altitude readings and user-entered floor', 'Yes', 'Yes'],
               ['Breadcrumb trail', 'No', 'Yes'],
               ['Multi-view', 'No', 'Yes'],
               ['Voice notes', 'No', 'Yes'],

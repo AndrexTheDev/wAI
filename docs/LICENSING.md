@@ -112,6 +112,32 @@ Token payload:
 `exp` is optional (omit for lifetime). `seats` is informational — enforcement is
 per install, and the terms allow moving to a replacement device.
 
+### Token checks and compatibility
+
+The app, website and CLI use the same offline WAI1 verifier. Input is limited to
+16,384 characters (including pasted whitespace). Payload JSON must be canonical
+UTF-8 and contain a nonempty string `id` and a nonnegative integer `iat` in Unix
+seconds. Optional `exp` must be a nonnegative integer timestamp; `seats` must be
+a positive integer, and `sub`/`via` must be strings if present. Valid WAI1
+signatures and whitespace pasted into a token remain supported. Older malformed,
+noncanonical, unusually large or nonconforming signed tokens may now be rejected;
+no inventory of historical tokens has been audited. The CLI rejects invalid issue
+options and unsafe filename IDs before opening an issuer key.
+
+The website only checks a token; it does not activate the app. The app has no
+built-in licence QR scanner: scan externally and paste the resulting text.
+The app checks a saved Pro token against the embedded public key at startup and
+when it changes, then checks the signed expiry against the device clock while
+running and on resume. A missing, invalid or expired key does not unlock Pro;
+it is kept unchanged and can be viewed in Settings or saved in the JSON export
+before replacing it. Existing archived anchors remain accessible, and existing
+parking timers can be stopped. Entering a new valid key replaces the old one.
+The clock is local and changeable: rolling it back can make an expired token
+appear valid again. A suspended or killed app cannot update its state until it
+runs again. Historical tokens have not been audited; stricter validation and a
+future key rotation can require support or reissuance. These checks neither
+resolve the exposed issuer key nor make local storage or the app tamper-proof.
+
 ### 3.3 Verifying / supporting
 
 ```bash

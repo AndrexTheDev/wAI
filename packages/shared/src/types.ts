@@ -15,16 +15,17 @@ export interface GeoFix {
   altitude?: number;
   accuracy?: number;
   /** Which source produced the fix – matters for trust messaging in the UI. */
-  source: 'gps' | 'network' | 'dead-reckoning' | 'manual' | 'demo' | 'import';
+  source: 'gps' | 'network' | 'device' | 'device-coarse' | 'dead-reckoning' | 'manual' | 'demo' | 'import';
   timestamp: number;
 }
 
 export interface PhotoRef {
   id: string;
-  /** Relative file name inside the app's media folder (never an absolute path). */
+  /** Inline data or a native file URI; native files are not portable in JSON. */
   file: string;
-  /** True-north heading of the camera when the photo was taken, 0–360. */
+  /** Legacy value with unknown provenance, not a verified camera direction. */
   heading?: number;
+  /** Legacy field: may be the attachment time rather than the exposure time. */
   takenAt: number;
   width?: number;
   height?: number;
@@ -46,12 +47,15 @@ export interface PastePoint {
   t: number;
   /** Sensor-only uncertainty estimate in metres, grows with distance walked. */
   accuracy: number;
+  /** This sample starts a new recorded segment; do not connect it to the previous point. */
+  breakBefore?: boolean;
 }
 
 export interface Anchor {
   id: string;
   name: string;
-  category: AnchorCategory;
+  /** Stored values can originate in another version; UI choices use AnchorCategory. */
+  category: string;
   lat: number;
   lng: number;
   altitude?: number;
@@ -66,7 +70,7 @@ export interface Anchor {
   voices: VoiceRef[];
   favorite: boolean;
   archived: boolean;
-  /** Optional user-defined floor label (car park level), shown in the elevation beam. */
+  /** Optional user-defined floor label (car park level), shown as a user-entered note. */
   floorLabel?: string;
   /** Breadcrumb trail recorded from the anchor away (Pro). */
   trail?: PastePoint[];
@@ -82,7 +86,7 @@ export interface SharePayload {
   v: 1;
   a: {
     n?: string;
-    cat?: AnchorCategory;
+    cat?: string;
     lat: number;
     lng: number;
     alt?: number;

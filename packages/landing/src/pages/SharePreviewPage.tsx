@@ -37,9 +37,9 @@ const CATEGORY_ICON: Record<AnchorCategory, string> = {
 /**
  * Public preview of a shared anchor (`/a/#WAIX1.…`).
  *
- * The code lives in the fragment, so it never reaches the hosting server —
- * neither GitHub Pages nor any proxy sees where the anchor is. Everything on
- * this page is decoded locally in the browser; nothing is stored or sent.
+ * Generated links use a fragment, not sent in the HTTP page request. Legacy
+ * query links are also accepted and can expose the code to the hosting server.
+ * Decoding on this page happens in the browser.
  *
  * Without the app installed the page still answers the two questions that
  * matter: which anchor is it, and where is it. With the app installed the
@@ -57,7 +57,7 @@ export function useShareCodeFromUrl(): string | null {
   useEffect(() => {
     const read = () => {
       const { hash, search } = window.location;
-      setCode(extractShareCode(`${hash}${search}`) ?? extractShareCode(hash) ?? extractShareCode(search));
+      setCode(extractShareCode(hash) ?? extractShareCode(search));
     };
     read();
     window.addEventListener('hashchange', read);
@@ -139,7 +139,9 @@ export function SharePreview({ code }: { code: string | null }) {
   }
 
   const name = anchor.n?.trim() || t('landing.sharePreview.untitled');
-  const category = t(`app.anchor.categories.${anchor.cat ?? 'other'}`);
+  const categoryValue = anchor.cat ?? 'other';
+  const knownCategory = Object.prototype.hasOwnProperty.call(CATEGORY_ICON, categoryValue);
+  const category = knownCategory ? t(`app.anchor.categories.${categoryValue}`) : t('app.anchor.unknownCategory');
   const intent = buildIntentLink(code, SITE);
   const appLink = buildAppLink(code);
 
@@ -147,7 +149,7 @@ export function SharePreview({ code }: { code: string | null }) {
     <main className="share">
       <div className="container share__inner">
         <p className="share__eyebrow">
-          <span aria-hidden="true">{CATEGORY_ICON[anchor.cat ?? 'other']}</span> {t('landing.sharePreview.eyebrow')}
+          <span aria-hidden="true">{knownCategory ? CATEGORY_ICON[categoryValue as AnchorCategory] : CATEGORY_ICON.other}</span> {t('landing.sharePreview.eyebrow')}
         </p>
         <h1 className="share__title">{name}</h1>
         <p className="share__meta">

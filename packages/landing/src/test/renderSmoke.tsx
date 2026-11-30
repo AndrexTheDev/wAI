@@ -114,6 +114,11 @@ for (const locale of locales) {
         code,
         expect: ['Tiefgarage Marienplatz', locale === 'de' ? '48,13715' : '48.13715', 'wai://anchor/', 'intent://anchor/', 'B2'],
       },
+      ...['__proto__', 'constructor', 'toString', 'future.category', ''].map((cat) => ({
+        label: `unknown-category-${cat}`,
+        code: encodeSharePayload({ v: 1, a: { lat: 48, lng: 11, n: 'Future preview', cat } }),
+        expect: ['Future preview', locale === 'de' ? 'Unbekannte Kategorie' : 'Unknown category'],
+      })),
       { label: 'broken', code: 'WAIX1.kaputt', expect: ['invalid'] },
       { label: 'empty', code: null, expect: ['noCode'] },
     ];

@@ -1,5 +1,8 @@
 # wAI — Vollständigkeitsprüfung & Roadmap zur „perfekten Parkspot-App“
 
+> **Historischer Stand:** Ältere Zusagen und Häkchen können überholt sein.
+> Aktuelle Befunde und Grenzen: [IMPROVEMENT_ROADMAP.md](IMPROVEMENT_ROADMAP.md).
+
 > **Zweck:** systematisch feststellen, was vorhanden ist, was nur behauptet wird
 > und was fehlt — und in welcher Reihenfolge es abgearbeitet wird.
 >

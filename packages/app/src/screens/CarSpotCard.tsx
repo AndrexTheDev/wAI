@@ -24,6 +24,7 @@ export function CarSpotCard({
 }) {
   const { t, locale } = useT();
   const { distance: fmtDistance } = useUnits();
+  const floorLabel = anchor.floorLabel?.trim() || null;
   const parking = parkingStatus(anchor);
   const running = Boolean(anchor.parking?.limitMinutes);
   const minutesLeft = parking.remaining !== undefined ? Math.round(parking.remaining / 60000) : null;
@@ -39,10 +40,10 @@ export function CarSpotCard({
       <div className="carspot__body">
         <button type="button" className="carspot__main" onClick={onFind}>
           <span className="carspot__value">
-            {distanceMeters !== null ? fmtDistance(distanceMeters) : anchor.floorLabel ?? '—'}
+            {distanceMeters !== null ? fmtDistance(distanceMeters) : floorLabel ?? '—'}
           </span>
           <span className="carspot__label">
-            {distanceMeters !== null ? t('app.carSpot.distance') : t('app.carSpot.level')}
+            {distanceMeters !== null ? t('app.carSpot.distance') : floorLabel ? t('app.carSpot.level') : t('app.carSpot.distanceUnavailable')}
           </span>
         </button>
         <button type="button" className="carspot__side" onClick={onTimer}>

@@ -1,3 +1,4 @@
+import { navigationScrollBehavior } from './motion';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 /**
@@ -64,7 +65,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     // In-page anchors scroll, they do not route.
     if (to.startsWith('#')) {
       const el = document.querySelector(to);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el?.scrollIntoView({ behavior: navigationScrollBehavior(), block: 'start' });
       return;
     }
     const [pathname, hash] = to.split('#');
@@ -76,7 +77,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     setPath(pathname || '/');
     if (hash) {
       requestAnimationFrame(() => {
-        document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth' });
+        document.getElementById(hash)?.scrollIntoView({ behavior: navigationScrollBehavior() });
       });
     } else if (!opts.keepScroll) {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });

@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MAP_ZOOM,
+  accuracyRadiusPixels,
+  isMapPackRegistry,
+  isMapPackIndex,
+  isMapTile,
   describePacks,
   fitToInclude,
   metresPerUnit,
@@ -8,6 +12,7 @@ import {
   pickPack,
   placeLabels,
   project,
+  splitTrail,
   toScreen,
   toWorld,
   unproject,
@@ -18,6 +23,7 @@ import {
   type MapTile,
 } from '@wai/shared';
 import { useT } from '../i18n/useT';
+import { TRAIL_DISPLAY_LIMIT } from './trailLimits';
 
 /**
  * Offline map.
@@ -49,7 +55,7 @@ interface Props {
   /** Everything else worth showing. */
   anchors?: MapAnchor[];
   /** Breadcrumb points already recorded. */
-  trail?: Array<{ lat: number; lng: number }>;
+  trail?: Array<{ lat: number; lng: number; breakBefore?: boolean }>;
   height?: number;
   onSelectAnchor?: (id: string) => void;
   /**
@@ -73,7 +79,10 @@ export function MapView({
   onPickPosition,
 }: Props) {
   const { t, locale } = useT();
-  const [index, setIndex] = useState<MapPackIndex | null>(null);
+  const [loaded, setLoaded] = useState<{ slug: string; index: MapPackIndex } | null>(null);
+  const [registryState, setRegistryState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [failedTiles, setFailedTiles] = useState<Set<string>>(new Set());
   const [packs, setPacks] = useState<MapPackRegistry['packs']>([]);
   const [packError, setPackError] = useState<string | null>(null);
   const [tiles, setTiles] = useState<Map<string, MapTile>>(new Map());
@@ -81,60 +90,53 @@ export function MapView({
   const [zoom, setZoom] = useState(2.4);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const cache = useRef(new Map<string, MapTile>());
+  const failed = useRef(new Set<string>());
+  const generation = useRef(0);
 
   /* ---------------- pack index ---------------- */
 
-  /**
-   * Zwei Schritte, und die Reihenfolge ist wichtig: zuerst `packs.json` – die Liste
-   * der Gebiete, die offline vorliegen. Ohne sie könnte die App genau eine Stadt
-   * lesen und müsste außerhalb behaupten, es gäbe keine Karte. Erst danach wird das
-   * passende Paket geladen, und zwar erst, wenn der Standort bekannt ist.
-   *
-   * Ältere Installationen haben ein einzelnes `map/index.json` ohne Registry; das
-   * wird weiter gelesen, statt die Karte nach einem Update leer zu lassen.
-   */
+  // Registry and index are bundled files. A failed, empty or unsupported file
+  // is not evidence of an empty map and must not fail silently.
   useEffect(() => {
     let cancelled = false;
+    setRegistryState('loading');
     fetch('./map/packs.json')
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('keine Registry'))))
-      .then((json: MapPackRegistry) => {
-        if (!cancelled) setPacks(json.packs ?? []);
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('registry unavailable')))
+      .then((json: unknown) => {
+        if (!isMapPackRegistry(json)) throw new Error('invalid registry');
+        if (!cancelled) { setPacks(json.packs); setRegistryState('ready'); }
       })
-      .catch(() => {
-        if (!cancelled) setPacks([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+      .catch(() => { if (!cancelled) { setPacks([]); setRegistryState('error'); } });
+    return () => { cancelled = true; };
+  }, [attempt]);
 
-  const chosenPack = useMemo(() => pickPack(packs, position ?? { lat: 48.1374, lng: 11.5755 }), [packs, position]);
-  /** Liegt der Standort in *irgendeinem* gespeicherten Gebiet? */
-  const insideAnyPack = useMemo(
-    () => packs.some((pack) => packContains(pack, position ?? { lat: 48.1374, lng: 11.5755 })),
-    [packs, position?.lat, position?.lng],
-  );
+  // If location is unavailable, select by the target instead of inventing one.
+  const reference = position ?? target;
+  const chosenPack = useMemo(() => reference ? pickPack(packs, reference) : (packs[0] ?? null),
+    [packs, reference?.lat, reference?.lng]);
+  const insideAnyPack = useMemo(() => reference !== null && packs.some((pack) => packContains(pack, reference)),
+    [packs, reference?.lat, reference?.lng]);
+  const index = loaded && loaded.slug === chosenPack?.slug && registryState === 'ready' ? loaded.index : null;
 
   useEffect(() => {
-    if (!chosenPack) return;
-    let cancelled = false;
+    const epoch = ++generation.current;
+    setLoaded(null);
     setPackError(null);
-    fetch(`./map/${chosenPack.slug}/index.json`)
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then((json: MapPackIndex) => {
-        if (cancelled) return;
-        setIndex(json);
-        // Ein anderes Gebiet hat andere Kacheln – der Cache wäre eine falsche Karte.
-        cache.current.clear();
-        setTiles(new Map());
+    cache.current.clear();
+    failed.current.clear();
+    setTiles(new Map());
+    setFailedTiles(new Set());
+    if (!chosenPack || registryState !== 'ready') return () => { generation.current++; };
+    const selected = chosenPack.slug;
+    fetch(`./map/${selected}/index.json`)
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('index unavailable')))
+      .then((json: unknown) => {
+        if (!isMapPackIndex(json, selected)) throw new Error('invalid map index');
+        if (generation.current === epoch) setLoaded({ slug: selected, index: json });
       })
-      .catch(() => {
-        if (!cancelled) setPackError('missing');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [chosenPack?.slug]);
+      .catch(() => { if (generation.current === epoch) setPackError('missing'); });
+    return () => { generation.current++; };
+  }, [chosenPack?.slug, registryState, attempt]);
 
   /* ---------------- element size ---------------- */
 
@@ -154,7 +156,10 @@ export function MapView({
 
   /* ---------------- viewport ---------------- */
 
-  const here = position ?? target ?? { lat: 48.1374, lng: 11.5755 };
+  // A fallback centre is only a camera location, never a user marker.
+  const here = reference ?? (chosenPack
+    ? { lat: (chosenPack.bounds.south + chosenPack.bounds.north) / 2, lng: (chosenPack.bounds.west + chosenPack.bounds.east) / 2 }
+    : { lat: 0, lng: 0 });
   /**
    * Die Kamera liegt zwischen dir und dem Ziel, nicht auf dir.
    *
@@ -190,30 +195,23 @@ export function MapView({
   const available = useMemo(() => index?.tiles ?? [], [index]);
   const visible = useMemo(() => visibleTiles(viewport), [viewport]);
 
-  /**
-   * Kacheln nachladen.
-   *
-   * Der Cleanup darf laufende Anfragen **nicht** verwerfen: `target` ist ein
-   * Objekt-Literal aus dem Aufrufer, also bei jedem Render neu, also ändert sich
-   * `visible` bei jedem Render, also lief der Effekt neu — und die Antworten der
-   * ersten Runde kamen als „abgebrochen" zurück. Ergebnis: die Karte blieb leer,
-   * während im Netzwerk-Tab 20 Anfragen erfolgreich waren. Jetzt wird nur beim
-   * Unmount abgebrochen; Zwischenstände sind ohnehin im Cache.
-   */
+  // Requests are isolated by generation: a late result from an old pack must
+  // never be inserted into the new pack's cache. Failures are retried only by
+  // an explicit user action, not on every sensor-driven render.
   useEffect(() => {
-    if (!index || available.length === 0) return;
+    if (!index) return;
+    const epoch = generation.current;
     for (const { tile } of visible) {
-      // Kacheln außerhalb des gepackten Gebiets bleiben leer – das ist der Rand
-      // der Karte, kein Fehler.
       const known = available.some((entry) => entry.x === tile.x && entry.y === tile.y);
       const key = `${tile.x}/${tile.y}`;
-      if (!known) continue;
-      if (cache.current.has(key) || inFlight.current.has(key)) continue;
-      inFlight.current.add(key);
-      fetch(`./map/${index.slug ?? 'muenchen-mitte'}/${MAP_ZOOM}/${tile.x}/${tile.y}.json`)
-        .then((response) => (response.ok ? response.json() : null))
-        .then((json: MapTile | null) => {
-          if (!json) return;
+      const flightKey = `${epoch}:${key}`;
+      if (!known || cache.current.has(key) || failed.current.has(key) || inFlight.current.has(flightKey)) continue;
+      inFlight.current.add(flightKey);
+      fetch(`./map/${chosenPack!.slug}/${MAP_ZOOM}/${key}.json`)
+        .then((response) => response.ok ? response.json() : Promise.reject(new Error('tile unavailable')))
+        .then((json: unknown) => {
+          if (!isMapTile(json, tile)) throw new Error('invalid tile');
+          if (generation.current !== epoch) return;
           cache.current.set(key, json);
           if (cache.current.size > TILE_CACHE_LIMIT) {
             const oldest = cache.current.keys().next().value;
@@ -222,13 +220,19 @@ export function MapView({
           setTiles(new Map(cache.current));
         })
         .catch(() => {
-          /* eine fehlende Kachel ist ein leeres Feld, kein Absturz */
+          if (generation.current !== epoch) return;
+          failed.current.add(key);
+          setFailedTiles(new Set(failed.current));
         })
-        .finally(() => {
-          inFlight.current.delete(key);
-        });
+        .finally(() => { inFlight.current.delete(flightKey); });
     }
-  }, [index, index?.slug, available.length, visible]);
+  }, [index, chosenPack?.slug, available, visible]);
+
+  const visibleFailure = visible.some(({ tile }) => failedTiles.has(`${tile.x}/${tile.y}`));
+  const visibleKnown = visible.some(({ tile }) => available.some((entry) => entry.x === tile.x && entry.y === tile.y));
+  const visibleLoading = visible.some(({ tile }) => available.some((entry) => entry.x === tile.x && entry.y === tile.y) &&
+    !tiles.has(`${tile.x}/${tile.y}`) && !failedTiles.has(`${tile.x}/${tile.y}`));
+  const retry = () => setAttempt((n) => n + 1);
 
   /* ---------------- geometry ---------------- */
 
@@ -313,6 +317,7 @@ export function MapView({
 
   const metersPerPixel = metresPerUnit(here.lat) * viewport.unitsPerPixel;
   const scaleBar = scaleFor(metersPerPixel, locale);
+  const accuracyRadius = accuracyRadiusPixels(position?.accuracy, metersPerPixel);
   const userPoint = position ? toScreen(viewport, project(position.lat, position.lng)) : null;
   /**
    * Bildpixel → Weltkoordinate → Grad. `toWorld` rechnet in metrische Welteinheiten
@@ -328,38 +333,46 @@ export function MapView({
   };
 
   const targetPoint = target ? toScreen(viewport, project(target.lat, target.lng)) : null;
-  const trailPoints = trail.map((point) => toScreen(viewport, project(point.lat, point.lng)));
+  const trailTooLarge = trail.length > TRAIL_DISPLAY_LIMIT;
+  const trailSegments = trailTooLarge ? [] : splitTrail(trail).map((segment) => segment.map((point) => toScreen(viewport, project(point.lat, point.lng))));
 
   /* ---------------- render ---------------- */
 
   return (
+    <>
+    {trailTooLarge && <p className="muted" role="status">{t('app.find.trailTooLarge')}</p>}
     <div className="map" ref={boxRef} style={{ height }}>
-      {packError && (
-        <div className="map__empty">
-          <strong>{t('app.map.noPack')}</strong>
-          <span>{t('app.map.noPackBody')}</span>
+      {(registryState === 'error' || (registryState === 'ready' && (packs.length === 0 || packError))) && (
+        <div className="map__message" role="status">
+          <strong>{t('app.map.loadError')}</strong>
+          <span>{t('app.map.loadErrorBody')}</span>
+          <button type="button" className="btn btn--xs" onClick={retry}>{t('app.map.retry')}</button>
         </div>
       )}
-
-      {/* Ein Pack, das diesen Ort nicht abdeckt, ist kein Fehler – aber es wäre
-          eine Lüge, eine leere Fläche als Karte auszugeben. */}
-      {/* Ein Standort ohne passendes Paket ist kein Fehler – aber es wäre eine Lüge,
-          eine leere Fläche als Karte auszugeben. Und es ist ein Unterschied, ob ein
-          Gebiet bekannt ist (dann nennt die Meldung es) oder gar keines passt (dann
-          nennt sie, was offline vorhanden ist). */}
-      {!coversArea && !packError && packs.length > 0 && (
-        <div className="map__empty">
-          <strong>
-            {!insideAnyPack && packs.length > 0
-              ? t('app.map.outsideAll')
-              : t('app.map.outsidePack', { name: index?.name ?? describePacks(packs) })}
-          </strong>
-          <span>
-            {packs.length > 1
-              ? t('app.map.outsideAllBody', { names: describePacks(packs) })
-              : t('app.map.outsidePackBody')}
-          </span>
+      {registryState === 'ready' && index && !coversArea && (
+        <div className="map__message" role="status">
+          <strong>{!insideAnyPack ? t('app.map.outsideAll') : t('app.map.outsidePack', { name: index.name })}</strong>
+          <span>{t('app.map.outsideAllBody', { names: describePacks(packs) })}</span>
         </div>
+      )}
+      {registryState === 'ready' && index && coversArea && visibleFailure && (
+        <div className="map__message" role="status">
+          <strong>{t('app.map.tilesError')}</strong>
+          <span>{t('app.map.tilesErrorBody')}</span>
+          <button type="button" className="btn btn--xs" onClick={retry}>{t('app.map.retry')}</button>
+        </div>
+      )}
+      {registryState === 'ready' && index && coversArea && !visibleKnown && (
+        <div className="map__message" role="status">{t('app.map.noTiles')}</div>
+      )}
+      {registryState === 'ready' && index && coversArea && visibleLoading && !visibleFailure && (
+        <div className="map__message map__message--loading" role="status">{t('app.map.loading')}</div>
+      )}
+      {registryState === 'ready' && index && coversArea && visibleKnown && !visibleLoading && !visibleFailure && !position && (
+        <div className="map__message" role="status">{t('app.map.noPosition')}</div>
+      )}
+      {(registryState === 'loading' || (registryState === 'ready' && chosenPack && !index && !packError)) && (
+        <div className="map__message map__message--loading" role="status">{t('app.map.loading')}</div>
       )}
 
       <svg
@@ -385,13 +398,11 @@ export function MapView({
           .sort((a, b) => a.layer - b.layer)
           .map((path, i) => (path.d ? <path key={i} d={path.d} className={path.className} /> : null))}
 
-        {trailPoints.length > 1 && (
-          <polyline
-            className="map__trail"
-            points={trailPoints.map((p) => `${p.x},${p.y}`).join(' ')}
-            fill="none"
-          />
-        )}
+        {trailSegments.map((segment, i) => segment.length > 1 ? (
+          <polyline key={i} className="map__trail" points={segment.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" />
+        ) : (
+          <circle key={i} className="map__trail-point" cx={segment[0].x} cy={segment[0].y} r="2.5" fill="var(--violet)" />
+        ))}
 
         {anchors
           .filter((anchor) => anchor.id !== target?.id)
@@ -428,14 +439,14 @@ export function MapView({
 
         {userPoint && (
           <g className="map__user">
-            {position?.accuracy ? (
+            {accuracyRadius !== null && (
               <circle
                 cx={userPoint.x}
                 cy={userPoint.y}
-                r={Math.min(90, Math.max(6, (position.accuracy * 0.5) / metersPerPixel))}
+                r={accuracyRadius}
                 className="map__accuracy"
               />
-            ) : null}
+            )}
             <circle cx={userPoint.x} cy={userPoint.y} r={6} className="map__user-dot" />
             <circle cx={userPoint.x} cy={userPoint.y} r={11} className="map__user-ring" />
           </g>
@@ -485,12 +496,11 @@ export function MapView({
         <span className="map__scale-text">{scaleBar.label}</span>
       </div>
 
-      <p className="map__attribution">
-        {index?.synthetic
-          ? t('app.map.demoPack')
-          : index?.attribution ?? index?.source ?? t('app.map.attribution')}
-      </p>
+      {index && <p className="map__attribution">
+        {index.synthetic ? t('app.map.demoPack') : index.attribution ?? index.source ?? t('app.map.attribution')}
+      </p>}
     </div>
+    </>
   );
 }
 
@@ -530,14 +540,13 @@ function polygonPath(
 
 /** A scale bar is the cheapest honesty device on a map. */
 function scaleFor(metersPerPixel: number, locale: 'de' | 'en'): { width: number; label: string } {
-  const candidates = [5, 10, 20, 50, 100, 200, 500, 1000];
-  const target = 72; // px
-  let best = candidates[0];
-  for (const candidate of candidates) {
-    if (Math.abs(candidate / metersPerPixel - target) < Math.abs(best / metersPerPixel - target)) best = candidate;
-  }
-  const width = Math.max(24, Math.min(120, best / metersPerPixel));
-  const label = best >= 1000 ? `${best / 1000} km` : `${best} m`;
-  void locale;
-  return { width, label };
+  // Choose a nice distance near 72 px. Never independently clamp the width:
+  // that would make the labelled distance disagree with the drawn bar.
+  const target = Math.max(Number.MIN_VALUE, metersPerPixel * 72);
+  const magnitude = Math.pow(10, Math.floor(Math.log10(target)));
+  const options = [1, 2, 5, 10].map((step) => step * magnitude);
+  const best = options.reduce((a, b) => Math.abs(a - target) < Math.abs(b - target) ? a : b);
+  const number = Number((best >= 1000 ? best / 1000 : best).toPrecision(5));
+  const text = String(number).replace('.', locale === 'de' ? ',' : '.');
+  return { width: best / metersPerPixel, label: `${text} ${best >= 1000 ? 'km' : 'm'}` };
 }

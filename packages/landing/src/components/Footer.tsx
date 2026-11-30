@@ -1,3 +1,4 @@
+import { navigationScrollBehavior } from '../lib/motion';
 import { LEGAL_NAV, PRODUCT } from '@wai/shared';
 import { useLocale } from '../lib/locale';
 import { Link } from '../lib/router';
@@ -73,7 +74,7 @@ export function Footer() {
             <button
               type="button"
               className="btn btn--ghost btn--sm site-footer__top-btn"
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              onClick={() => window.scrollTo({ top: 0, behavior: navigationScrollBehavior() })}
             >
               <ArrowUpIcon size={14} /> {t('landing.footer.backToTop')}
             </button>

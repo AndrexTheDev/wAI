@@ -1,12 +1,9 @@
 #!/usr/bin/env node
 /**
- * Claims check: store listing und Landingpage dürfen nichts versprechen, was im
- * Code nicht existiert.
- *
- * Der aufwendigste Fund der Vollständigkeitsprüfung (docs/ROADMAP.md) war nicht
- * ein fehlendes Feature, sondern ein Feature, das *behauptet* wurde und nur als
- * Typ existierte (Schrittschätzung). Dieser Check verhindert die Wiederholung:
- * jede Zeile nennt eine Behauptung und den Code, der sie tragen muss.
+ * Strukturprüfung: prüft Wortvorkommen und ausgewählte Codeanker für Features.
+ * Sie beweist weder die inhaltliche Wahrheit noch die Vollständigkeit der
+ * öffentlichen Aussagen. Voraussetzungen und Grenzen müssen separat geprüft
+ * und durch gezielte Tests abgesichert werden.
  *
  *   node tools/check-claims.mjs          # prüfen
  *   node tools/check-claims.mjs --list   # Tabelle ausgeben
@@ -18,8 +15,8 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 
 /**
  * Jede Behauptung braucht (a) einen sichtbaren Beleg im Quelltext und (b) einen
- * Anker im Marketing-Text. Fehlt (a), ist die Behauptung eine Lüge; fehlt (b),
- * verkauft die App ein Feature nicht, das sie hat.
+ * Anker im Marketing-Text. Diese Indizien ersetzen keine inhaltliche Prüfung:
+ * ein vorhandener Codeanker belegt weder Funktion noch Werbeaussage.
  */
 const CLAIMS = [
   {
@@ -40,7 +37,7 @@ const CLAIMS = [
     claim: { de: 'Höhen', en: 'altitude' },
     evidence: [
       ['packages/shared/src/geo.ts', 'elevationHint'],
-      // The beam is useless without an input for the level.
+      // A floor note is user-entered, not inferred from GPS altitude.
       ['packages/app/src/screens/AnchorEditor.tsx', 'floorLabel'],
     ],
   },
@@ -172,7 +169,7 @@ for (const item of CLAIMS) {
       console.log(`✖ ${item.id}: ${file} fehlt`);
     } else if (!has(source, needle)) {
       failures++;
-      console.log(`✖ ${item.id}: ${file} enthält "${needle}" nicht mehr — Behauptung nicht mehr gedeckt`);
+      console.log(`✖ ${item.id}: ${file} enthält "${needle}" nicht mehr — Codeanker fehlt`);
     }
   }
 
@@ -218,7 +215,7 @@ if (!freeLimit) {
 }
 
 if (failures) {
-  console.log(`\n${failures} Behauptung(en) ohne Deckung. Entweder Code nachziehen oder Text korrigieren (docs/ROADMAP.md).`);
+  console.log(`\n${failures} fehlende Code- oder Textanker. Bitte manuell prüfen.`);
   process.exit(1);
 }
-console.log(`Alle ${CLAIMS.length} Behauptungen sind im Code gedeckt und im Marketing sichtbar.`);
+console.log(`Für ${CLAIMS.length} Themen wurden Code- und Textanker gefunden; das ist kein Wahrheitsnachweis.`);

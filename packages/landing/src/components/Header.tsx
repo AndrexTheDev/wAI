@@ -1,3 +1,4 @@
+import { navigationScrollBehavior } from '../lib/motion';
 import { useEffect, useState } from 'react';
 import { useLocale } from '../lib/locale';
 import { Link, useRouter } from '../lib/router';
@@ -50,9 +51,9 @@ export function Header() {
       const id = to.slice(2);
       if (path !== '/') {
         navigate('/');
-        window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 80);
+        window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: navigationScrollBehavior() }), 80);
       } else {
-        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+        document.getElementById(id)?.scrollIntoView({ behavior: navigationScrollBehavior() });
       }
       return;
     }

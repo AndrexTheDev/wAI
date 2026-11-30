@@ -1,26 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  bearingDeg,
   distanceMeters,
+  bearingDegOrNull,
+  directionAccuracy,
   elevationHint,
   formatBearing,
   formatDistance,
-  photoHeadingHint,
   formatDuration,
   guidanceFor,
   parkingStatus,
   proximityInterval,
-  proximityTier,
-  relativeBearing,
+  proximityForFix,
+  proximityEligible,
   trailDistance,
+  TRAIL_RECORDING_LIMIT,
+  splitTrail,
   type Anchor,
 } from '@wai/shared';
 import { useApp, startTrailRecording, stopTrailRecording } from '../store/AppStore';
 import { useT } from '../i18n/useT';
 import { MapView } from './MapView';
+import { TRAIL_DISPLAY_LIMIT } from './trailLimits';
 import { useUnits } from '../i18n/useUnits';
 import { useToast } from '../ui/Toast';
-import { beep, isDemo, setTorch, vibrate } from '../platform/native';
+import { beep, isDemo, vibrate } from '../platform/native';
+import { useTorch } from '../platform/useTorch';
+import { useVoicePlayback } from '../platform/useVoicePlayback';
+import { ReferencePhoto } from '../ui/ReferencePhoto';
 import {
   Camera,
   Torch,
@@ -35,15 +41,15 @@ import {
   Timer,
   Trail,
   Vibrate,
-  RotateCw,
   ArrowUpRight,
   Anchor as AnchorIcon,
   Map as MapIcon,
 } from '../ui/icons';
 import { EmptyState } from './EmptyState';
+import { categoryLabel } from './category';
 
 /**
- * Guidance screen: compass, elevation beam, breadcrumb trail, photo reference
+ * Guidance screen: compass, altitude readings, breadcrumb trail, photo reference
  * and proximity feedback. Multi-view (all at once) is a Pro-only layout; the
  * free plan shows a single view at a time.
  */
@@ -73,7 +79,6 @@ export function FindScreen({
     sensors,
     plan,
     activeAnchors,
-    appendTrail,
     anchors,
     estimated,
     estimatedSteps,
@@ -95,8 +100,7 @@ export function FindScreen({
    */
   const proximityOn = plan === 'pro' && settings.proximityFeedback;
   const setProximityOn = (value: boolean) => updateSettings({ proximityFeedback: value });
-  const [recording, setRecording] = useState(false);
-  const [torchOn, setTorchOn] = useState(false);
+  const [recordingTarget, setRecordingTarget] = useState<string | null>(null);
   const lastTier = useRef(0);
   const lastPulse = useRef(0);
 
@@ -111,6 +115,10 @@ export function FindScreen({
    * außer es gibt genau einen Anker, dann wäre die Frage sinnlos.
    */
   const current = anchor ?? (activeAnchors.length === 1 ? activeAnchors[0] : null);
+  const voicePlayback = useVoicePlayback(fix && (plan === 'pro' || view === 'media') ? current?.id : undefined, () => toast.show(t('app.anchor.voiceUnavailable'), 'warn'));
+  const trailAtCapacity = (current?.trail?.length ?? 0) >= TRAIL_RECORDING_LIMIT;
+  const recording = current !== null && recordingTarget === current.id && !trailAtCapacity;
+  const torch = useTorch(Boolean(current && fix));
 
   /**
    * Stabil über Renders – ein neues Literal hier hätte die Karte dauerhaft neu
@@ -133,42 +141,37 @@ export function FindScreen({
 
   const guidance = useMemo(() => {
     if (!current || !fix) return null;
-    const heading = sensors.heading ?? bearingDeg(fix, current);
-    return guidanceFor(fix, current, heading, locale, fix.altitude, Math.max(8, (fix.accuracy ?? 10) * 1.5));
+    return guidanceFor(fix, current, sensors.heading, locale, fix.altitude, 8);
   }, [current, fix, sensors.heading, locale]);
 
   /* Proximity feedback: vibration/tone intensity grows as you approach. */
   useEffect(() => {
-    if (!guidance || !proximityOn || plan !== 'pro') return;
-    const tier = proximityTier(guidance.distance, Math.max(8, (fix?.accuracy ?? 10) * 1.5));
+    if (!guidance || !fix || !current || !proximityOn || plan !== 'pro') return;
+    const tier = proximityForFix(guidance.distance, fix, current);
     if (tier !== lastTier.current) {
       lastTier.current = tier;
       if (tier >= 2) {
         void vibrate(tier >= 4 ? 'arrived' : tier === 3 ? 'strong' : 'medium');
-        beep(600 + tier * 90, tier >= 4 ? 180 : 80);
+        if (!settings.hapticsOnly) beep(600 + tier * 90, tier >= 4 ? 180 : 80);
       }
     }
     const now = Date.now();
     if (tier >= 2 && now - lastPulse.current > proximityInterval(tier)) {
       lastPulse.current = now;
       void vibrate('soft');
-      beep(500 + tier * 100, 60, 0.04);
+      if (!settings.hapticsOnly) beep(500 + tier * 100, 60, 0.04);
     }
-  }, [guidance, proximityOn, plan, fix]);
+  }, [guidance, proximityOn, plan, fix, current, settings.hapticsOnly]);
 
   /* Trail recording while walking back (stops when leaving the screen). */
   useEffect(() => {
-    if (!current || !recording) return;
+    if (!current?.id || !recording || plan !== 'pro') return;
     startTrailRecording(current.id);
     return () => stopTrailRecording();
-  }, [current, recording]);
-
-  /* Leaving guidance must not leave the flashlight burning. */
+  }, [current?.id, recording, plan]);
   useEffect(() => {
-    return () => {
-      if (torchOn) void setTorch(false);
-    };
-  }, [torchOn]);
+    if (recordingTarget && (plan !== 'pro' || recordingTarget !== current?.id || trailAtCapacity)) setRecordingTarget(null);
+  }, [plan, current?.id, recordingTarget, trailAtCapacity]);
 
   if (!current) {
     return (
@@ -181,7 +184,7 @@ export function FindScreen({
           title={t('app.find.choose')}
           body={t('app.find.chooseBody')}
         />
-        {anchors.length > 0 && (
+        {activeAnchors.length > 0 && (
           <div className="anchor-list" style={{ marginTop: 12 }}>
             {/**
               * Hier stand auf jedem Knopf `onChooseAnother` – der Sprung zurück
@@ -192,11 +195,11 @@ export function FindScreen({
               * Die Entfernung steht jetzt daneben: bei mehreren Ankern ist
               * „welcher ist der richtige" oft die Frage nach der Nähe.
               */}
-            {anchors.slice(0, 6).map((item) => (
+            {activeAnchors.map((item) => (
               <button key={item.id} type="button" className="btn btn--block" onClick={() => onChoose(item)}>
                 <AnchorIcon size={14} /> {item.name || t('app.anchor.untitled')}
                 <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>
-                  {t(`app.anchor.categories.${item.category}`)}
+                  {categoryLabel(item.category, t)}
                 </span>
               </button>
             ))}
@@ -238,29 +241,20 @@ export function FindScreen({
     );
   }
 
-  const trailLength = trailDistance(current.trail);
+  const trailTooLarge = (current.trail?.length ?? 0) > TRAIL_DISPLAY_LIMIT;
+  const trailLength = trailTooLarge ? null : trailDistance(current.trail);
   const elevation = elevationHint(current.altitude, fix.altitude);
   const parking = parkingStatus(current);
-  const tier = proximityTier(guidance?.distance ?? Infinity, Math.max(8, (fix.accuracy ?? 10) * 1.5));
-  const arrived = guidance?.arrived ?? false;
+  const tier = proximityForFix(guidance?.distance ?? Infinity, fix, current);
+  const accuracyState = directionAccuracy(guidance?.distance ?? NaN, fix, current);
+  const showBearing = guidance?.bearing != null && accuracyState !== 'overlap';
+  const arrived = tier === 4;
   const distanceText = fmtDistance(guidance?.distance ?? 0);
   const multiView = plan === 'pro';
 
-  const elevationText =
-    elevation.level === 'same'
-      ? t('app.find.elevationSame')
-      : // Zu großer Unterschied für ein Gebäude: Höhe nennen, Etagen weglassen.
-        elevation.implausible
-      ? t('app.find.elevationUnclear', { meters: Math.abs(Math.round(elevation.delta)) })
-      : elevation.level === 'higher'
-        ? t('app.find.elevationHigher', {
-            meters: Math.abs(Math.round(elevation.delta)),
-            floors: Math.max(1, elevation.floors),
-          })
-        : t('app.find.elevationLower', {
-            meters: Math.abs(Math.round(elevation.delta)),
-            floors: Math.max(1, elevation.floors),
-          });
+  const elevationText = elevation.delta === null
+    ? t('app.find.elevationUnavailable')
+    : t('app.find.elevationComparison', { difference: fmtHeight(Math.abs(elevation.delta)) });
 
   return (
     <>
@@ -273,35 +267,41 @@ export function FindScreen({
             {current.name || t('app.anchor.untitled')}
           </span>
           <span className="topbar__sub">
-            {t(`app.anchor.categories.${current.category}`)} · {formatBearing(guidance?.bearing ?? 0, locale)}
+            {categoryLabel(current.category, t)}{showBearing && guidance?.bearing != null && <> · {formatBearing(guidance.bearing, locale)}</>}
           </span>
         </div>
         {/* The torch belongs here and not only in settings: you need it while
             walking, in a dark car park, without leaving the guidance screen. */}
         <button
           type="button"
-          className={`icon-btn ${torchOn ? 'is-active' : ''}`}
-          onClick={async () => {
-            const ok = await setTorch(!torchOn);
-            if (!ok) {
-              toast.show(t('app.errors.torch'), 'warn');
-              return;
-            }
-            setTorchOn(ok ? !torchOn : false);
-            void vibrate('tap');
-          }}
-          aria-pressed={torchOn}
+          className={`icon-btn ${torch.on ? 'is-active' : ''}`}
+          disabled={torch.busy}
+          aria-busy={torch.busy}
+          onClick={() => void torch.toggle()}
+          aria-pressed={torch.on}
           aria-label={t('app.find.torch')}
           title={t('app.find.torch')}
         >
           <Torch size={17} />
         </button>
-        <button type="button" className="icon-btn" onClick={onChooseAnother} aria-label={t('app.find.choose')}>
-          <Layers size={17} />
-        </button>
+        {activeAnchors.length > 1 && (
+          <button type="button" className="icon-btn" onClick={() => { setRecordingTarget(null); onChooseAnother(); }} aria-label={t('app.find.choose')}>
+            <Layers size={17} />
+          </button>
+        )}
       </div>
 
       <div className="guide">
+        {(fix.source === 'device-coarse' || current.source === 'device-coarse' || (current.source === 'import' && current.accuracy === undefined)) && (
+          <div className="banner banner--warn" role="status">
+            <Info size={16} />
+            <div className="banner__body">
+              {fix.source === 'device-coarse' && <span>{t('app.permissions.coarseCurrent')}</span>}
+              {current.source === 'device-coarse' && <span>{t('app.permissions.coarseAnchor')}</span>}
+              {current.source === 'import' && current.accuracy === undefined && <span>{t('app.permissions.sharedAccuracyUnknown')}</span>}
+            </div>
+          </div>
+        )}
         {isDemo && (
           /**
            * Der Demo-Hinweis erklärt den Zustand, in dem der ganze Bildschirm
@@ -354,9 +354,8 @@ export function FindScreen({
         )}
 
         {/*
-          Ein Anker 1400 km entfernt ist kein Ziel, sondern ein Datensatz-Fehler.
-          Die App sagt das, statt einen Kompass auf einen anderen Kontinent zu
-          richten – derselbe Fehler wie „1423,2 km entfernt" auf der Auto-Kachel.
+          A distant anchor can be intentional. Warn about the limitations of
+          a straight-line bearing without asserting that the record is wrong.
         */}
         {(guidance?.distance ?? 0) > 50_000 && (
           <div className="banner banner--warn">
@@ -409,25 +408,19 @@ export function FindScreen({
               (guidance?.distance ?? 0) > 50_000 ? 'is-far' : ''
             }`}
           >
-            <span className="guide__compass-cardinal guide__compass-cardinal--n">N</span>
-            {/* „O/E" stand in beiden Sprachen da – eine Ausrede statt einer
-                Übersetzung. Deutsch: Osten, Englisch: East. */}
-            <span className="guide__compass-cardinal guide__compass-cardinal--e">
-              {locale === 'de' ? 'O' : 'E'}
-            </span>
-            <span className="guide__compass-cardinal guide__compass-cardinal--s">S</span>
-            <span className="guide__compass-cardinal guide__compass-cardinal--w">W</span>
             <div className="guide__rings" aria-hidden="true" />
             <div className="guide__pulse" aria-hidden="true" />
             <div className="guide__sweep" aria-hidden="true" />
-            <div
-              className="guide__needle"
-              style={{ rotate: `${guidance?.relative ?? 0}deg` }}
-              aria-hidden="true"
-            >
-              <span className="guide__needle-arrow" />
-              <span className="guide__needle-tail" />
-            </div>
+            {showBearing && guidance?.relative != null && (
+              <div
+                className="guide__needle"
+                style={{ rotate: `${guidance.relative}deg` }}
+                aria-hidden="true"
+              >
+                <span className="guide__needle-arrow" />
+                <span className="guide__needle-tail" />
+              </div>
+            )}
             <div className="guide__center">
               <div className="guide__distance">
                 <strong key={distanceText} className="guide__distance-value">
@@ -447,27 +440,23 @@ export function FindScreen({
           </div>
         )}
 
+        {(multiView || view === 'compass') && (guidance?.relative == null || !showBearing) && (
+          <p className="muted" role="status">{t(guidance?.bearing == null ? 'app.find.bearingUndefined' : accuracyState === 'overlap' ? 'app.find.bearingOverlap' : 'app.find.unsupported')}</p>
+        )}
+        {(multiView || view === 'compass') && accuracyState === 'unknown' && guidance?.bearing != null && (
+          <p className="muted">{t('app.find.bearingAccuracyUnknown')}</p>
+        )}
+
         {multiView && (
           <div className="row" style={{ gap: 8 }}>
             <div className="tile" style={{ flex: 1 }}>
               <span className="tile__label">
                 <Elevation size={11} /> {t('app.find.elevation')}
               </span>
-              <span className={`tile__value ${elevation.level === 'same' ? 'tile__value--mint' : 'tile__value--amber'}`}>
-                {elevation.level === 'same'
-                  ? t('app.find.elevationSame')
-                  : `${fmtHeight(Math.abs(elevation.delta))} ${elevation.level === 'higher' ? '↑' : '↓'}`}
+              <span className="tile__value tile__value--none">
+                {elevation.delta === null ? '—' : `≈ ${fmtHeight(Math.abs(elevation.delta))}`}
               </span>
-              <span className="tile__sub">
-                {elevation.level === 'same'
-                  ? current.floorLabel ?? '—'
-                  : elevation.implausible
-                    ? t('app.find.elevationUnclearShort')
-                    : t(elevation.level === 'higher' ? 'app.find.elevationHigher' : 'app.find.elevationLower', {
-                        meters: Math.abs(Math.round(elevation.delta)),
-                        floors: Math.max(1, elevation.floors),
-                      }).slice(0, 28)}
-              </span>
+              <span className="tile__sub">{elevation.delta === null ? t('app.find.noElevation') : t('app.find.elevationUnverifiedShort')}</span>
             </div>
             <div className="tile" style={{ flex: 1 }}>
               <span className="tile__label">
@@ -476,9 +465,18 @@ export function FindScreen({
               <span className="tile__value tile__value--mint">
                 {trailLength ? fmtDistance(trailLength) : '—'}
               </span>
-              <span className="tile__sub">{current.trail?.length ?? 0} GPS</span>
+              <span className="tile__sub">{t('app.find.trailDistanceShort')}</span>
             </div>
           </div>
+        )}
+
+        {trailAtCapacity && (
+          <p id="trail-capacity-hint" className="muted" role="status">{t('app.find.trailCapacity', { count: TRAIL_RECORDING_LIMIT })}</p>
+        )}
+        {multiView && trailTooLarge && <p className="muted" role="status">{t('app.find.trailTooLarge')}</p>}
+
+        {(current.trail?.length ?? 0) > 0 && (multiView || view === 'map' || view === 'trail') && (
+          <p className="muted">{t('app.find.trailGaps')}</p>
         )}
 
         {!multiView && view === 'map' && (
@@ -521,12 +519,13 @@ export function FindScreen({
               <span className="card__title">
                 <Trail size={14} /> {t('app.find.trail')}
               </span>
-              <span className="muted">{fmtDistance(trailLength)}</span>
+              <span className="muted">{trailLength === null ? '—' : fmtDistance(trailLength)}</span>
             </div>
             <TrailCanvas anchor={current} currentLat={fix.lat} currentLng={fix.lng} />
-            <p className="muted" style={{ marginTop: 6 }}>
+            <p className="muted" style={{ marginTop: 6 }}>{t('app.find.trailDiagramHint')}</p>
+            {trailLength !== null && <p className="muted" style={{ marginTop: 6 }}>
               {current.trail && current.trail.length > 1 ? t('app.find.trailLength', { distance: fmtDistance(trailLength) }) : t('app.find.trailPro')}
-            </p>
+            </p>}
           </div>
         )}
 
@@ -539,30 +538,16 @@ export function FindScreen({
             </div>
             {current.photos.length ? (
               <div className="photo-strip">
-                {current.photos.map((photo) => {
-                  /**
-                   * Die Blickrichtung stand im Datenmodell, aber nirgends auf dem
-                   * Schirm: ein Foto aus der falschen Richtung ist ein Suchbild.
-                   * Jetzt mit Pfeil und Drehanweisung – ohne Kompasskurs nur die
-                   * Himmelsrichtung, nie eine erfundene Drehung.
-                   */
-                  const hint = photoHeadingHint(photo.heading, sensors.heading, locale);
-                  return (
-                    <figure key={photo.id} className="photo-ref">
-                      <img className="reference-photo" src={photo.file} alt={t('app.find.photoRef')} />
-                      {hint && (
-                        <figcaption className="photo-ref__hint">
-                          <RotateCw size={11} className={hint.turn === 'left' ? 'is-left' : ''} />
-                          {hint.text}
-                        </figcaption>
-                      )}
-                    </figure>
-                  );
-                })}
+                {current.photos.map((photo) => (
+                  <figure key={photo.id} className="photo-ref">
+                    <ReferencePhoto file={photo.file} alt={t('app.find.photoRef')} />
+                  </figure>
+                ))}
               </div>
             ) : (
               <p className="muted">{t('app.find.noPhoto')}</p>
             )}
+            {current.photos.length > 0 && <p className="muted">{t('app.find.photoDirectionUnknown')}</p>}
             {current.note && <p style={{ marginTop: 10, fontSize: 13 }}>{current.note}</p>}
             {current.voices.length > 0 && (
               <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>
@@ -571,7 +556,7 @@ export function FindScreen({
                     key={voice.id}
                     type="button"
                     className="btn btn--sm"
-                    onClick={() => void new Audio(voice.file).play().catch(() => {})}
+                    onClick={() => voicePlayback.play(voice.file, voice.id)}
                   >
                     <Play size={13} /> {t('app.anchor.voiceSeconds', { seconds: Math.round(voice.durationMs / 1000) })}
                   </button>
@@ -582,10 +567,25 @@ export function FindScreen({
         )}
 
         {multiView && current.photos.length > 0 && (
-          <div className="photo-strip">
-            {current.photos.map((photo) => (
-              <img key={photo.id} className="reference-photo" src={photo.file} alt={t('app.find.photoRef')} />
-            ))}
+          <>
+            <div className="photo-strip">
+              {current.photos.map((photo) => (
+                <ReferencePhoto key={photo.id} file={photo.file} alt={t('app.find.photoRef')} />
+              ))}
+            </div>
+            <p className="muted">{t('app.find.photoDirectionUnknown')}</p>
+          </>
+        )}
+        {multiView && current.voices.length > 0 && (
+          <div className="card">
+            <div className="card__head"><span className="card__title"><Mic size={14} /> {t('app.anchor.voice')}</span></div>
+            <div style={{ display: 'grid', gap: 6 }}>
+              {current.voices.map((voice) => (
+                <button key={voice.id} type="button" className="btn btn--sm" onClick={() => voicePlayback.play(voice.file, voice.id)}>
+                  <Play size={13} /> {t('app.anchor.voiceSeconds', { seconds: Math.round(voice.durationMs / 1000) })}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -604,9 +604,14 @@ export function FindScreen({
                 {tier === 0 ? '—' : `${tier}/4`}
               </span>
             </div>
+            {proximityOn && !proximityEligible(fix, current) && <span className="tile__sub" role="status">{t('app.find.proximityPaused')}</span>}
             <button
               type="button"
               className={`btn btn--xs ${proximityOn ? 'btn--primary' : ''}`}
+              role="switch"
+              aria-label={t('app.find.proximity')}
+              aria-checked={proximityOn}
+              aria-disabled={plan !== 'pro'}
               style={{ justifySelf: 'start' }}
               onClick={() => {
                 if (plan !== 'pro') {
@@ -659,7 +664,7 @@ export function FindScreen({
               <Elevation size={14} /> {t('app.find.elevation')}
             </span>
             <span className="muted">
-              {typeof current.altitude === 'number' ? fmtHeight(current.altitude) : t('app.find.noElevation')}
+              {typeof current.altitude === 'number' && Number.isFinite(current.altitude) ? t('app.find.savedAltitude', { height: fmtHeight(current.altitude) }) : t('app.find.noElevation')}
             </span>
           </div>
           <p style={{ fontSize: 13 }}>{elevationText}</p>
@@ -667,7 +672,7 @@ export function FindScreen({
               man raten musste. */}
           {current.floorLabel && (
             <p className="muted">
-              {t('app.find.floorLabel')}: <strong>{current.floorLabel}</strong>
+              {t('app.find.floorLabelManual')}: <strong>{current.floorLabel}</strong>
             </p>
           )}
         </div>
@@ -677,9 +682,11 @@ export function FindScreen({
             <button
               type="button"
               className={`btn btn--sm ${recording ? 'btn--danger' : ''}`}
+              disabled={trailAtCapacity || (fix.source === 'device-coarse' && !recording)}
+              aria-describedby={trailAtCapacity ? 'trail-capacity-hint' : undefined}
               style={{ flex: 1 }}
               onClick={() => {
-                setRecording((value) => !value);
+                setRecordingTarget(recording ? null : current.id);
                 toast.show(recording ? t('app.find.trail') : t('app.home.recordingTrail'), 'info');
               }}
             >
@@ -709,21 +716,30 @@ export function FindScreen({
 
 /** Simple canvas-free SVG trail renderer normalised to the bounding box. */
 function TrailCanvas({ anchor, currentLat, currentLng }: { anchor: Anchor; currentLat: number; currentLng: number }) {
+  const { t } = useT();
+  const tooLarge = (anchor.trail?.length ?? 0) > TRAIL_DISPLAY_LIMIT;
   const points = useMemo(() => {
     const trail = anchor.trail ?? [];
+    if (tooLarge) return null;
     const all = [
       ...trail.map((p) => ({ lat: p.lat, lng: p.lng })),
       { lat: currentLat, lng: currentLng },
       { lat: anchor.lat, lng: anchor.lng },
     ];
-    const lat0 = anchor.lat;
-    const lng0 = anchor.lng;
-    const scaleLat = 111132;
-    const scaleLng = 111320 * Math.cos((lat0 * Math.PI) / 180);
-    const projected = all.map((p) => ({
-      x: (p.lng - lng0) * scaleLng,
-      y: -(p.lat - lat0) * scaleLat,
-    }));
+    // Azimuthal distances from the anchor keep nearby date-line and polar
+    // points in their correct local directions. A large or ambiguous span is
+    // not a meaningful local sketch, so show a warning instead of a false line.
+    if (Math.abs(anchor.lat) === 90) return null;
+    const projected: Array<{ x: number; y: number }> = [];
+    for (const point of all) {
+      const distance = distanceMeters(anchor, point);
+      if (!Number.isFinite(distance) || distance > 50_000) return null;
+      if (distance <= 0.01) { projected.push({ x: 0, y: 0 }); continue; }
+      const bearing = bearingDegOrNull(anchor, point);
+      if (bearing === null) return null;
+      const radians = bearing * Math.PI / 180;
+      projected.push({ x: distance * Math.sin(radians), y: -distance * Math.cos(radians) });
+    }
     const xs = projected.map((p) => p.x);
     const ys = projected.map((p) => p.y);
     const minX = Math.min(...xs, -10);
@@ -737,22 +753,28 @@ function TrailCanvas({ anchor, currentLat, currentLng }: { anchor: Anchor; curre
     const viewH = 200;
     const scale = Math.min((viewW - pad * 2) / width, (viewH - pad * 2) / height);
     return {
-      trail: projected.slice(0, -2).map((p) => ({ x: pad + (p.x - minX) * scale, y: pad + (p.y - minY) * scale })),
+      trail: splitTrail(trail.map((point, i) => ({
+        breakBefore: point.breakBefore,
+        x: pad + (projected[i].x - minX) * scale,
+        y: pad + (projected[i].y - minY) * scale,
+      }))),
       you: { x: pad + (projected[projected.length - 2].x - minX) * scale, y: pad + (projected[projected.length - 2].y - minY) * scale },
       target: { x: pad + (projected[projected.length - 1].x - minX) * scale, y: pad + (projected[projected.length - 1].y - minY) * scale },
     };
-  }, [anchor, currentLat, currentLng]);
+  }, [anchor, currentLat, currentLng, tooLarge]);
+
+  if (tooLarge) return <p className="muted" role="status">{t('app.find.trailTooLarge')}</p>;
+  if (!points) return <p className="muted" role="status">{t('app.find.trailDiagramUnavailable')}</p>;
 
   return (
     <div className="trail-map">
-      <svg viewBox="0 0 320 200" role="img" aria-label={anchor.name}>
-        <polyline
-          points={points.trail.map((p) => `${p.x},${p.y}`).join(' ')}
-          fill="none"
-          stroke="var(--violet)"
-          strokeWidth="2.2"
-          strokeDasharray="5 4"
-        />
+      <svg viewBox="0 0 320 200" role="img" aria-label={t('app.find.trailDiagramLabel', { name: anchor.name })}>
+        {points.trail.map((segment, i) => segment.length > 1 ? (
+          <polyline key={i} points={segment.map((p) => `${p.x},${p.y}`).join(' ')}
+            fill="none" stroke="var(--violet)" strokeWidth="2.2" strokeDasharray="5 4" />
+        ) : (
+          <circle key={i} cx={segment[0].x} cy={segment[0].y} r="2.5" fill="var(--violet)" />
+        ))}
         <circle cx={points.target.x} cy={points.target.y} r="5" fill="var(--mint)" />
         <circle cx={points.target.x} cy={points.target.y} r="11" fill="none" stroke="var(--mint)" strokeOpacity="0.4" />
         <circle cx={points.you.x} cy={points.you.y} r="4.5" fill="#fff" stroke="var(--sky)" strokeWidth="2.5" />

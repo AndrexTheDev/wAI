@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  MAX_LICENSE_TOKEN_CHARS,
   PRICING,
   PRODUCT,
   WALLET_LIST,
@@ -127,7 +128,7 @@ function LicenseActivator() {
   const [orderRef] = useState(() => newOrderReference());
 
   const onVerify = async () => {
-    if (!value.trim()) return;
+    if (value.length > MAX_LICENSE_TOKEN_CHARS || !value.trim()) return;
     setState({ kind: 'checking' });
     const result = await verifyLicense(value);
     if (result.ok && result.payload) {
@@ -153,7 +154,7 @@ function LicenseActivator() {
       <h3 className="license__title">
         <LockIcon size={17} /> {t('landing.crypto.licenseTitle')}
       </h3>
-      <p className="license__body">{t('landing.crypto.licenseBody')}</p>
+      <p className="license__body">{t('landing.crypto.licenseWebsiteBody')}</p>
 
       <div className="license__row">
         <label className="sr-only" htmlFor="license-input">
@@ -164,6 +165,8 @@ function LicenseActivator() {
           className="license__input mono"
           placeholder={t('landing.crypto.licensePlaceholder')}
           value={value}
+          disabled={state.kind === 'checking'}
+          aria-invalid={value.length > MAX_LICENSE_TOKEN_CHARS}
           onChange={(e) => {
             setValue(e.target.value);
             setState({ kind: 'idle' });
@@ -175,12 +178,13 @@ function LicenseActivator() {
           type="button"
           className="btn btn--primary btn--sm"
           onClick={onVerify}
-          disabled={!value.trim() || state.kind === 'checking'}
+          disabled={value.length > MAX_LICENSE_TOKEN_CHARS || !value.trim() || state.kind === 'checking'}
         >
           {state.kind === 'checking' ? t('common.loading') : t('landing.crypto.licenseActivate')}
         </button>
       </div>
 
+      {value.length > MAX_LICENSE_TOKEN_CHARS && <p role="alert" className="license__result license__result--err">{t('landing.crypto.licenseTooLong')}</p>}
       {state.kind === 'ok' && (
         <p className="license__result license__result--ok">
           <CheckIcon size={15} />

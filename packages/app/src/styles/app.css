@@ -245,6 +245,33 @@ a {
   isolation: isolate;
 }
 
+/* A persistent warning occupies its own bounded, scrollable grid row. Without
+ * explicit placement it collides with the fixed header/main/tab rows, and on
+ * small viewports can cover the actions needed to recover. */
+.app--storage-warning {
+  grid-template-rows: minmax(0, auto) auto auto minmax(0, 1fr) auto;
+}
+.app--storage-warning > .storage-warning { grid-row: 1; }
+.app--storage-warning > .topbar { grid-row: 2; }
+.app--storage-warning > .status-strip { grid-row: 3; }
+.app--storage-warning > .app__body { grid-row: 4; }
+.app--storage-warning > .tabbar { grid-row: 5; }
+.storage-warning {
+  max-height: 35dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.onboarding-with-warning {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.onboarding-with-warning__content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /*
  * Aurora layer: two slow-moving colour fields plus a fine grid.
  * Pointer-events are off and it sits behind everything, so it costs one paint
@@ -1227,6 +1254,23 @@ a {
 
 /* ---------------- sheets & modals ---------------- */
 
+/* Each portaled layer is a separate stacking context. The manager sets their
+   order and makes every lower layer inert, including for older WebViews. */
+.modal-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.modal-layer > .sheet,
+.modal-layer > .confirm,
+.modal-layer > .sheet-backdrop {
+  pointer-events: auto;
+}
+[data-wai-modal-blocked],
+[data-wai-modal-blocked] * {
+  pointer-events: none !important;
+}
+
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -1700,7 +1744,7 @@ a {
   background: var(--bg-2);
 }
 
-/* Bild plus Blickrichtung: das Foto allein sagt nicht, wo man stehen muss. */
+/* Referenzfoto in der einfachen Suchansicht. */
 .photo-ref {
   margin: 0;
   display: grid;
@@ -1712,26 +1756,6 @@ a {
 .photo-ref .reference-photo {
   width: 132px;
   height: 96px;
-}
-
-.photo-ref__hint {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  font-size: 1rem;
-  line-height: 1.25;
-  color: var(--text-3);
-}
-
-.photo-ref__hint svg {
-  flex: none;
-  margin-top: 1px;
-  color: var(--mint);
-}
-
-/* Linksdrehung spiegeln, damit der Pfeil die Richtung zeigt statt nur zu drehen. */
-.photo-ref__hint svg.is-left {
-  scale: -1 1;
 }
 
 /* ---------------- pro / paywall ---------------- */
@@ -2234,12 +2258,19 @@ select.btn--xs {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Delayed animations can hide content even with a 1ms duration. Remove them
+     entirely; live sensor positions still update without animated transitions. */
   *,
   *::before,
   *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .guide__sweep,
+  .guide__pulse,
+  .carspot::after {
+    display: none;
   }
 }
 
@@ -2480,8 +2511,10 @@ select.btn--xs {
   top: 50%;
   translate: -50% -50%;
   width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
   z-index: 71;
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 14px;
   padding: 20px;
   border-radius: 22px;
@@ -2512,13 +2545,27 @@ select.btn--xs {
 }
 
 .confirm__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   font-size: 1.35rem;
   line-height: 1.55;
   color: var(--text-2);
 }
 
+/* An explicit, unchecked override for reminders that may outlive deletion. */
+.confirm__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-block: 14px 4px;
+  cursor: pointer;
+}
+.confirm__check input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; }
+
 .confirm__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -3010,13 +3057,15 @@ select.btn--xs {
 
 .carspot__body {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 8px;
 }
 
 .carspot__main,
 .carspot__side {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 1px;
   padding: 10px 12px;
   border-radius: 14px;
@@ -3356,22 +3405,26 @@ select.btn--xs {
   overflow-wrap: anywhere;
 }
 
-.map__empty {
+/* The status sits above the SVG; it must not disappear behind the ground. */
+.map__message {
   position: absolute;
-  inset: 0;
+  z-index: 2;
+  top: 10px;
+  left: 10px;
+  right: 54px;
+  max-height: calc(100% - 48px);
+  overflow: auto;
   display: grid;
-  place-content: center;
-  gap: 6px;
-  padding: 24px;
-  text-align: center;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(8, 14, 22, 0.95);
+  color: #eaf0fb;
   font-size: 1.2rem;
-  color: var(--text-2);
-  background: radial-gradient(120% 120% at 50% 30%, rgba(56, 189, 248, 0.08), transparent 60%);
+  line-height: 1.35;
 }
-
-.map__empty strong {
-  color: var(--text);
-}
+.map__message--loading { pointer-events: none; }
+.map__message .btn { justify-self: start; }
 
 /* Points of interest: shops are waymarks, not advertising. */
 .map__poi--shop {
@@ -3439,4 +3492,15 @@ select.btn--xs {
 
 :root[data-theme='light'] .card--offline {
   background: linear-gradient(180deg, rgba(16, 122, 87, 0.07), var(--surface));
+}
+
+/* Do not hide a missing or non-local media reference. */
+.reference-photo--unavailable {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  color: var(--text-2);
+  text-align: center;
+  font-size: 12px;
 }

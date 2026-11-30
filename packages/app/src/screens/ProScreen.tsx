@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  MAX_LICENSE_TOKEN_CHARS,
   PRICING,
   PRODUCT,
   WALLET_LIST,
@@ -82,7 +83,7 @@ export function ProScreen({
   reason?: string;
 }) {
   const { t, locale } = useT();
-  const { plan, activateLicense, license, deactivateLicense } = useApp();
+  const { plan, licenseStatus, activateLicense, license, deactivateLicense } = useApp();
   const toast = useToast();
   const [tab, setTab] = useState<'upgrade' | 'activate'>('upgrade');
   const [token, setToken] = useState('');
@@ -103,7 +104,7 @@ export function ProScreen({
   };
 
   const activate = async () => {
-    if (!token.trim()) return;
+    if (token.length > MAX_LICENSE_TOKEN_CHARS || !token.trim()) return;
     setChecking(true);
     const result = await activateLicense(token);
     setChecking(false);
@@ -153,7 +154,7 @@ export function ProScreen({
             <button
               type="button"
               className="btn btn--primary"
-              disabled={!token.trim() || checking}
+              disabled={token.length > MAX_LICENSE_TOKEN_CHARS || !token.trim() || checking}
               onClick={() => void activate()}
             >
               <Check size={15} /> {checking ? t('common.loading') : t('app.pro.activateCta')}
@@ -178,7 +179,7 @@ export function ProScreen({
             </div>
             <div className="row row--between" style={{ marginTop: 6 }}>
               <span className="muted">Plan</span>
-              <span className="mono">{locale === 'de' ? 'Pro · lebenslang' : 'Pro · lifetime'}</span>
+              <span className="mono">Pro</span>
             </div>
           </div>
           <button
@@ -356,11 +357,16 @@ export function ProScreen({
             </>
           ) : (
             <>
+              {licenseStatus !== 'free' && licenseStatus !== 'active' && (
+                <p className="muted">{t('app.pro.savedLicenseRecovery')}</p>
+              )}
               <label className="field">
                 <span className="field__label">{t('app.pro.activateTitle')}</span>
                 <textarea
                   className="field__textarea mono"
                   value={token}
+                  disabled={checking}
+                  aria-invalid={token.length > MAX_LICENSE_TOKEN_CHARS}
                   onChange={(event) => setToken(event.target.value)}
                   placeholder={t('landing.crypto.licensePlaceholder')}
                   spellCheck={false}
@@ -369,7 +375,8 @@ export function ProScreen({
                 />
                 <span className="field__help">{t('landing.crypto.licenseBody')}</span>
               </label>
-              {token.trim() && (
+              {token.length > MAX_LICENSE_TOKEN_CHARS && <p role="alert" className="muted">{t('landing.crypto.licenseTooLong')}</p>}
+              {token.length <= MAX_LICENSE_TOKEN_CHARS && token.trim() && (
                 <p className="muted">
                   {t('landing.crypto.licenseFingerprint')}:{' '}
                   <span className="mono">{licenseFingerprint(token)}</span>

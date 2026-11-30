@@ -271,13 +271,17 @@ ol {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+  /* Includes pseudo-elements and styles loaded by page components later. */
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
   .reveal {
     opacity: 1;
     transform: none;
-    transition: none;
   }
 }
 
