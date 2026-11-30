@@ -53,3 +53,16 @@ test('CI runs full verification and the critical browser suite on push and pull 
   assert.ok(changed(w => { w.jobs['browser-safety'].steps = w.jobs['browser-safety'].steps.filter(s => s.run !== 'npm run test:browser-critical'); }).length);
   assert.ok(criticalCiProblems(workflow, { ...scripts, verify: 'npm test' }).length);
 });
+
+test('automated report workflows never commit or push; reports stay available as artifacts', async () => {
+  for (const file of ['walkthrough.yml', 'tap-targets.yml']) {
+    const workflow = parse(await readFile(path.join(root, '.github/workflows', file), 'utf8'));
+    assert.equal(workflow.on.workflow_dispatch.inputs.commit.default, false, `${file}: commits are opt-in`);
+    assert.ok(Object.hasOwn(workflow.on, 'pull_request'), `${file}: run on relevant PRs`);
+    const steps = Object.values(workflow.jobs).flatMap(job => job.steps);
+    const writers = steps.filter(step => typeof step.run === 'string' && /\bgit\s+(?:push|commit)\b/.test(step.run));
+    assert.equal(writers.length, 1, `${file}: only one report-writing step`);
+    assert.equal(writers[0].if, "${{ success() && github.event_name == 'workflow_dispatch' && inputs.commit }}");
+    assert.ok(steps.some(step => step.uses === 'actions/upload-artifact@v5' && step.if === 'always()'), `${file}: report artifact`);
+  }
+});

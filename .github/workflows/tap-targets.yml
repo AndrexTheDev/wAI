@@ -11,8 +11,8 @@
 # `getBoundingClientRect()`, weil ein 38-px-Knopf ja gerade eine unsichtbare
 # 44-px-Fläche haben soll.
 #
-# Der Bericht geht nach `docs/TAP_TARGETS.md` zurück, damit er ohne
-# Artefakt-Download lesbar ist.
+# Berichte werden bei automatischen Läufen als Artefakt hochgeladen;
+# nur ein ausdrücklich manueller Lauf darf sie committen.
 name: Trefferflächen & Fokusringe
 
 on:
@@ -21,7 +21,7 @@ on:
       commit:
         description: 'Bericht in den Branch zurückschreiben'
         type: boolean
-        default: true
+        default: false
   push:
     branches: [main]
     paths:
@@ -80,6 +80,10 @@ jobs:
             sleep 1
           done
 
+      # Avoid uploading stale checked-in reports if a measurement fails.
+      - name: Clear old reports
+        run: rm -f docs/TAP_TARGETS.md docs/FOCUS_RINGS.md
+
       - name: Measure tap targets
         run: |
           set -o pipefail
@@ -115,8 +119,19 @@ jobs:
           gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
             -f body="$(cat report.md)" >/dev/null 2>&1 || echo 'Kommentar nicht möglich'
 
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: tap-and-focus-reports
+          path: |
+            docs/TAP_TARGETS.md
+            docs/FOCUS_RINGS.md
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Commit report back
-        if: ${{ success() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.commit)) }}
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.commit }}
         run: |
           git config user.name 'wAI tap-target bot'
           git config user.email 'bot@andrexthedev.dev'
@@ -125,5 +140,5 @@ jobs:
             echo 'keine Änderung'
           else
             git commit -m 'chore(docs): Berichte zu Trefferflächen und Fokusringen aktualisiert'
-            git push
+            git push origin HEAD:${{ github.ref_name }}
           fi

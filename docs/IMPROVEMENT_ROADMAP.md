@@ -1741,3 +1741,21 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
 - Neun synthetische Screenshots wurden gegen den lokal gebauten Webstand erzeugt;
   dies ist weder ein visueller Freigabenachweis noch ein Android-Gerätetest.
   Die Bilder müssen vor einer Store-Veröffentlichung weiterhin geprüft werden.
+
+## Mergeprüfung: Nutzer-Workflow und Berichte
+
+- Der Main-Lauf des Nutzer-Workflows auf `7cf3f56` erreichte 39 Ansichten,
+  meldete aber eine veraltete Erwartung „Kein Server“. Sein abschließender
+  Bericht-Commit schlug fehl; parallel hatte der Trefferflächen-Workflow
+  bereits nach `main` gepusht. Die detaillierten Fehlerlogs waren hier nicht
+  abrufbar, daher ist ein Push-Rennen plausibel, aber nicht abschließend belegt.
+- Die Share-Prüfung erwartet jetzt den tatsächlichen Hinweis auf
+  unverschlüsselte Daten und Koordinaten. Der lokale synthetische Durchlauf
+  meldet 39 Ansichten und keinen Befund; er ist kein vollständiger UX- oder
+  Sicherheitstest.
+- Nutzer- und Trefferflächenberichte werden bei automatischen Läufen als
+  Artefakte hochgeladen und nicht automatisch nach `main` gepusht. Ein Commit
+  bleibt als ausdrücklich gesetzte Option bei manueller Ausführung möglich.
+  Alte Reportdateien werden vor der Messung entfernt, damit ein Abbruch keine
+  veralteten Reports als neue Ergebnisse ausgibt. Der Nutzer-Workflow läuft
+  künftig auch bei einschlägigen PRs. Ein CI-Unit-Test schützt diese Regeln.
