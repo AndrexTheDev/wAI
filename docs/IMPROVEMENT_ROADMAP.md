@@ -1767,10 +1767,16 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   wurden diese Anker bisher trotzdem wie eine geeignete Messung behandelt und
   konnten eine Ankunftsanzeige samt Näherungsfeedback auslösen.
 - Näherungssignale und Ankunftsanzeige verlangen nun eine geeignete gemeldete
-  Quellenkombination: `gps`, `network` oder `device` auf beiden Seiten; zwei
-  Demo-Punkte sind nur in Kombination miteinander zulässig. Grobe Berechtigung,
-  Schrittschätzung sowie unbekannte, manuelle und `import`-Quellen pausieren
-  weiterhin bzw. nun ebenfalls. Die bisherige 8-m-Genauigkeitsgrenze bleibt.
+  Quellenkombination: `device` auf beiden Seiten; zwei Demo-Punkte sind nur
+  miteinander zulässig. Historische `gps`-Angaben belegen die Berechtigungsart
+  nicht: Eine frühere Version markierte native Fixes pauschal als GPS. Auch
+  `network` wird vorsorglich ausgeschlossen, da die Herkunftssemantik älterer
+  Daten nicht hinreichend belegt ist. Grobe Berechtigung, Schrittschätzung sowie
+  unbekannte, manuelle und `import`-Quellen pausieren ebenfalls. Die bisherige
+  8-m-Genauigkeitsgrenze bleibt. Bestehende GPS-/Netzwerkanker verlieren damit
+  Näherung und verlässlichen Genauigkeitsvergleich; sie bleiben unverändert und
+  weiterhin als Ziel nutzbar. Ein neuer Anker am ursprünglichen Ort mit präziser
+  Freigabe kann helfen, sofern auch die Genauigkeit ausreicht.
   Auch für Richtung gilt die Genauigkeit bei ungeeigneter Quellenkombination
   als unbekannt; eine mögliche Richtung bleibt mit Warnung sichtbar. DE/EN-
   Hinweise erklären die Pause und die eingeschränkte Aussage. Die gespeicherten
@@ -1779,6 +1785,7 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   Demo-/Echt-Mischung und bekannte Quellen ab. Browserfixtures prüfen DE/EN mit
   synthetischen GPS-/Haptik- und Audio-APIs, auch Reload und unveränderte
   Daten. Zugehörige Sensor-, Standort-, Backup- und Suchtests, `verify` und
-  Webbuilds bestanden lokal. Die Quellenangabe und Genauigkeit sind nicht
-  unabhängig überprüft und bleiben Heuristiken; keine Nähe-, Positions- oder
-  Richtungsgarantie, kein echter Android-Gerätetest.
+  Webbuilds und die kritische synthetische Browser-Suite bestanden lokal. Die
+  Quellenangabe und Genauigkeit sind nicht unabhängig überprüft (auch importierte
+  Backup-Werte können `device` angeben) und bleiben Heuristiken; keine Nähe-,
+  Positions- oder Richtungsgarantie, kein echter Android-Gerätetest.

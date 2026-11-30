@@ -7,8 +7,8 @@ const url = process.argv[2] ?? 'http://127.0.0.1:5175/';
 const browser = await chromium.launch({ ...(process.env.WAI_CHROMIUM ? { executablePath: process.env.WAI_CHROMIUM } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
   const scenarios = [
-    { accuracy:4, source:'gps', eligible:true }, { accuracy:null, source:'gps', eligible:false },
-    ...['future-source', '__proto__', null, 'manual', 'import', 'demo'].map(source => ({accuracy:4, source, eligible:false})),
+    { accuracy:4, source:'device', eligible:true }, { accuracy:null, source:'device', eligible:false },
+    ...['future-source', '__proto__', null, 'gps', 'network', 'manual', 'import', 'demo'].map(source => ({accuracy:4, source, eligible:false})),
   ];
   for (const locale of ['de', 'en']) for (const {accuracy:anchorAccuracy, source:anchorSource, eligible} of scenarios) {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' });

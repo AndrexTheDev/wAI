@@ -5,7 +5,7 @@ import { createAnchor } from '../engine.ts';
 import type { GeoFix } from '../types.ts';
 
 const now = 1_000_000;
-const fix: GeoFix = { lat: 48.1, lng: 11.5, accuracy: 5, timestamp: now, source: 'gps' };
+const fix: GeoFix = { lat: 48.1, lng: 11.5, accuracy: 5, timestamp: now, source: 'device' };
 
 test('fixes expire without steps or further location callbacks', () => {
   assert.equal(positionStatus(null, now), 'missing');
@@ -100,7 +100,7 @@ test('overlapping accuracy circles block direction but absence of accuracy is no
 
 test('unverified or synthetic source provenance cannot create real-world proximity claims', () => {
   const anchor = createAnchor({ fix, category: 'car' });
-  for (const source of [undefined, null, '', 'future-source', 'manual', 'import', 'demo']) {
+  for (const source of [undefined, null, '', 'future-source', 'gps', 'network', 'manual', 'import', 'demo']) {
     const unverifiedAnchor = { ...anchor, source } as unknown as typeof anchor;
     assert.equal(proximityForFix(2, fix, unverifiedAnchor), 0, `anchor source ${String(source)}`);
     assert.equal(directionAccuracy(50, fix, unverifiedAnchor), 'unknown');
@@ -108,7 +108,7 @@ test('unverified or synthetic source provenance cannot create real-world proximi
     assert.equal(proximityForFix(2, unverifiedFix, anchor), 0, `fix source ${String(source)}`);
     assert.equal(directionAccuracy(50, unverifiedFix, anchor), 'unknown');
   }
-  for (const source of ['gps', 'network', 'device'] as const) {
+  for (const source of ['device'] as const) {
     assert.equal(proximityForFix(2, { ...fix, source }, { ...anchor, source }), 4);
     assert.equal(directionAccuracy(50, { ...fix, source }, { ...anchor, source }), 'separated');
   }

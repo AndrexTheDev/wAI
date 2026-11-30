@@ -49,12 +49,11 @@ const usableAccuracy = (value: number | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 /** Stored anchors can predate this version or carry untrusted source strings.
- * A numeric accuracy alone does not establish that it was measured. Demo data
- * is comparable only to another demo point, never to a live device fix. */
+ * Legacy `gps` and `network` do not establish permission provenance: older
+ * versions labeled all native fixes as GPS. Demo is comparable only to demo. */
 function comparableSources(fixSource: unknown, anchorSource: unknown, allowCoarse: boolean): boolean {
-  const measured = (source: unknown) => source === 'gps' || source === 'network' || source === 'device' ||
-    (allowCoarse && source === 'device-coarse');
-  return (measured(fixSource) && measured(anchorSource)) || (fixSource === 'demo' && anchorSource === 'demo');
+  const compatibleDeviceLabel = (source: unknown) => source === 'device' || (allowCoarse && source === 'device-coarse');
+  return (compatibleDeviceLabel(fixSource) && compatibleDeviceLabel(anchorSource)) || (fixSource === 'demo' && anchorSource === 'demo');
 }
 
 /**
