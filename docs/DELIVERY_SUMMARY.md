@@ -12,7 +12,7 @@ Brand: **AndrexTheDev** · hippie.highho@gmail.com
 | Bereich | Umgesetzt |
 |---|---|
 | Ein-Tipp-Anker | Sofort gespeichert, Editor optional; Titel, Kategorie, Notiz, Zone, Etage |
-| Medien | Foto (Kamera/Galerie) mit Blickrichtung, Sprachnotiz mit Wiedergabe |
+| Medien | Foto (Kamera/Galerie) ohne verlässlich ermittelte Aufnahmerichtung, Sprachnotiz mit Wiedergabe |
 | Verwaltung | Mehrere Anker, Suche, Kategorie-Filter, 4 Sortierungen, Favoriten, Archiv |
 | Rückführung | Kompasspfeil + Entfernung, Höhen-/Etagen-Lotse, Brotkrumen-Spur (SVG), Foto-/Notiz-Abgleich, 5-stufiges Näher-dran-Feedback (Vibration + Ton) |
 | Multi-Ansicht | Kompass + Spur + Umgebungsabgleich gleichzeitig (Pro) |

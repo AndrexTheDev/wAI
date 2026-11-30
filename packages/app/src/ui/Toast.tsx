@@ -1,4 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { modalTarget, subscribeModals } from './modalStack';
 import { Check, Cross, Info } from './icons';
 
 type ToastKind = 'ok' | 'warn' | 'err' | 'info';
@@ -7,6 +9,7 @@ interface ToastItem {
   id: number;
   message: string;
   kind: ToastKind;
+  expiresAt: number;
   action?: { label: string; onClick: () => void };
 }
 
@@ -20,24 +23,29 @@ const ICONS: Record<ToastKind, typeof Check> = { ok: Check, warn: Info, err: Cro
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
+  const target = useSyncExternalStore(subscribeModals, modalTarget, () => null);
   const counter = useRef(0);
-  const timers = useRef<number[]>([]);
 
   const show = useCallback((message: string, kind: ToastKind = 'ok', action?: ToastItem['action']) => {
     const id = ++counter.current;
-    setItems((prev) => [...prev.slice(-2), { id, message, kind, action }]);
-    const timer = window.setTimeout(() => {
-      setItems((prev) => prev.filter((item) => item.id !== id));
-    }, action ? 5200 : 2800);
-    timers.current.push(timer);
+    const expiresAt = Date.now() + (action ? 5200 : 2800);
+    setItems((prev) => [...prev.slice(-2), { id, message, kind, action, expiresAt }]);
   }, []);
 
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  // Effects may be mounted, cleaned up and mounted again in StrictMode.
+  // Re-create timers from each item's deadline so cleanup cannot strand a toast.
+  useEffect(() => {
+    const timers = items.map((item) => window.setTimeout(
+      () => setItems((prev) => prev.filter((entry) => entry.id !== item.id)),
+      Math.max(0, item.expiresAt - Date.now()),
+    ));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [items]);
 
-  return (
-    <ToastContext.Provider value={{ show }}>
-      {children}
-      <div className="toast-wrap" role="status" aria-live="polite">
+  // Keep notifications and any undo action inside the active modal so they
+  // remain reachable while the page and lower dialogs are inert.
+  const toasts = (
+    <div className="toast-wrap" role="status" aria-live="polite">
         {items.map((item) => {
           const Icon = ICONS[item.kind];
           return (
@@ -59,7 +67,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </div>
           );
         })}
-      </div>
+    </div>
+  );
+  return (
+    <ToastContext.Provider value={{ show }}>
+      {children}
+      {target ? createPortal(toasts, target) : toasts}
     </ToastContext.Provider>
   );
 }

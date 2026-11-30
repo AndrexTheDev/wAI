@@ -14,6 +14,7 @@ import {
   bytesToHex,
   issueLicense,
   verifyLicense,
+  verifyLicenseSync,
   type LicensePayload,
 } from '../license.ts';
 import { ISSUER_PUBLIC_KEY as DEFAULT_ISSUER_PUBLIC_KEY } from '../license-key.ts';
@@ -101,4 +102,67 @@ test('whitespace and line breaks in pasted keys are tolerated', async () => {
   const messy = `  ${token.slice(0, 30)}\n${token.slice(30)}  `;
   const result = await verifyLicense(messy, publicKey);
   assert.equal(result.ok, true);
+});
+
+test('malformed JSON values and excessive or deeply nested tokens are rejected without throwing', async () => {
+  const signature = base64urlEncode(new Uint8Array(64));
+  const make = (text: string) => `WAI1.${base64urlEncode(utf8(text))}.${signature}`;
+  for (const text of ['null', '[]', '"hello"', '42', '{"p":"wai","x":' + '['.repeat(2500) + '0' + ']'.repeat(2500) + '}']) {
+    const result = await verifyLicense(make(text));
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'malformed');
+  }
+  assert.deepEqual(await verifyLicense('WAI1.' + 'A'.repeat(20000) + '.' + signature), { ok: false, reason: 'malformed' });
+});
+
+test('signed tokens with invalid required fields or expiry cannot activate', async () => {
+  const { secret, publicKey } = await keypair();
+  const cases = [
+    { ...payload, exp: '1' }, { ...payload, exp: null }, { ...payload, exp: -1 },
+    { ...payload, exp: 1.25 }, { ...payload, iat: null }, { ...payload, iat: 1e100 },
+    { ...payload, id: '' }, { ...payload, id: 2 }, { ...payload, via: 7 },
+    { ...payload, seats: -1 }, { ...payload, seats: 1.5 },
+  ];
+  for (const invalid of cases) {
+    const token = await issueLicense(invalid as LicensePayload, secret);
+    const result = await verifyLicense(token, publicKey, 1_800_000_000);
+    assert.equal(result.ok, false, JSON.stringify(invalid));
+    assert.equal(result.reason, 'malformed');
+  }
+});
+
+test('invalid base64 padding, trailing bits and public-key hex are rejected', async () => {
+  const { secret, publicKey } = await keypair();
+  const token = await issueLicense(payload, secret);
+  const [prefix, body, signature] = token.split('.');
+  for (const bad of [`${prefix}.${body}=A.${signature}`, `${prefix}.${body}.${signature}=A`, `${prefix}.${body}.${signature}!`]) {
+    assert.equal((await verifyLicense(bad, publicKey)).ok, false);
+  }
+  assert.throws(() => hexToBytes('0g'));
+  assert.throws(() => hexToBytes('f0xx'));
+});
+
+
+test('canonical base64 trailing bits and invalid UTF-8 are rejected; standard padded signatures remain supported', async () => {
+  const { secret, publicKey } = await keypair();
+  const token = await issueLicense(payload, secret);
+  const [prefix, body, signature] = token.split('.');
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const last = alphabet.indexOf(signature.at(-1)!);
+  const altered = signature.slice(0, -1) + alphabet[last + 1];
+  assert.equal((await verifyLicense(`${prefix}.${body}.${altered}`, publicKey)).reason, 'malformed');
+  assert.equal((await verifyLicense(`${prefix}.${body}.${signature}==`, publicKey)).ok, true);
+  const invalidUtf8 = base64urlEncode(new Uint8Array([0xc3, 0x28]));
+  assert.equal((await verifyLicense(`${prefix}.${invalidUtf8}.${signature}`, publicKey)).reason, 'malformed');
+});
+
+
+test('synchronous and asynchronous verification agree, including expiry boundaries', async () => {
+  const { secret, publicKey } = await keypair();
+  const token = await issueLicense({ ...payload, exp: 1_700_000_050 }, secret);
+  for (const [input, now] of [[token, 1_700_000_050], [token, 1_700_000_051], ['WAI1.bnVsbA.AAAA', 1_700_000_051]] as const) {
+    assert.deepEqual(verifyLicenseSync(input, publicKey, now), await verifyLicense(input, publicKey, now));
+  }
+  assert.equal(verifyLicenseSync(token, publicKey, 1_700_000_050).ok, true);
+  assert.equal(verifyLicenseSync(token, publicKey, 1_700_000_051).reason, 'expired');
 });

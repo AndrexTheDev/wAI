@@ -21,6 +21,12 @@
   animation: float-slow 9s var(--ease-in-out) infinite;
 }
 
+/* Keep the interactive target steady while it is being used. */
+.phone-demo__device:hover,
+.phone-demo__device:focus-within {
+  animation-play-state: paused;
+}
+
 .phone-demo__device.tier-3 {
   box-shadow:
     0 0 0 1px rgba(0, 0, 0, 0.6),

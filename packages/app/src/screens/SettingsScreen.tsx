@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import {
   LEGAL_NAV,
+  backupHasIdConflict,
+  makeBackupCopies,
+  newId,
+  MAX_BACKUP_BYTES,
+  parseAnchorFile,
+  type ParsedAnchorFile,
   PRODUCT,
   WALLET_LIST,
   formatBytes,
@@ -8,23 +14,23 @@ import {
   type LegalSlug,
 } from '@wai/shared';
 import { useApp } from '../store/AppStore';
+import { allParkingConsent } from '../store/parkingConsent';
 import { useT } from '../i18n/useT';
 import { useToast } from '../ui/Toast';
 import {
   sensorAvailability,
-  saveExportFile,
-  setTorch,
   getPermissions,
   isDemo,
 } from '../platform/native';
 import { openExternal } from '../platform/links';
+import { useTorch } from '../platform/useTorch';
 import { LegalSheet } from './LegalSheet';
 import { ConfirmDialog } from '../ui/Confirm';
+import { BackupExportButton } from '../ui/BackupExportButton';
 import {
   Check,
   Copy,
   Crown,
-  Download,
   Globe,
   Info,
   Mail,
@@ -49,9 +55,10 @@ export function SettingsScreen({ onOpenPro }: { onOpenPro: (reason: string) => v
     updateSettings,
     plan,
     license,
-    exportData,
+    licenseStatus,
     clearAllData,
     storageBytes,
+    storageProblem,
     importAnchors,
     anchors,
     activeAnchors,
@@ -59,19 +66,24 @@ export function SettingsScreen({ onOpenPro }: { onOpenPro: (reason: string) => v
   } = useApp();
   const toast = useToast();
   const [showSensors, setShowSensors] = useState(false);
-  const [torchOn, setTorchOn] = useState(false);
+  const torch = useTorch();
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [allowTimerWipe, setAllowTimerWipe] = useState<string | undefined>();
+  const currentTimers = allParkingConsent(anchors);
+  const timersToWipe = anchors.filter((anchor) => anchor.parking).length;
+  const [pendingImport, setPendingImport] = useState<ParsedAnchorFile | null>(null);
+  const [copyExisting, setCopyExisting] = useState(false);
+
+  const incomingExistingIds = new Set(anchors.map((anchor) => anchor.id));
+  const alreadyPresent = pendingImport?.anchors.filter((anchor) => incomingExistingIds.has(anchor.id)).length ?? 0;
+  const newAnchors = (pendingImport?.anchors.length ?? 0) - alreadyPresent;
+  const importConflict = pendingImport ? backupHasIdConflict(pendingImport.anchors, anchors) : false;
+  const copyMode = copyExisting && alreadyPresent > 0;
 
   const sensors = sensorAvailability();
 
   const set = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) =>
     updateSettings({ [key]: value } as Partial<AppSettings>);
-
-  const doExport = async () => {
-    const filename = `wai-export-${new Date().toISOString().slice(0, 10)}.json`;
-    const path = await saveExportFile(filename, exportData());
-    toast.show(path ? t('app.share.fileSaved', { path }) : t('app.errors.generic'), path ? 'ok' : 'err');
-  };
 
   const doImport = () => {
     const input = document.createElement('input');
@@ -81,13 +93,15 @@ export function SettingsScreen({ onOpenPro }: { onOpenPro: (reason: string) => v
       const file = input.files?.[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        const parsed = JSON.parse(text) as { anchors?: unknown[] };
-        if (!Array.isArray(parsed.anchors)) throw new Error('invalid');
-        importAnchors(parsed.anchors as never[]);
-        toast.show(t('app.share.imported'), 'ok');
+        if (file.size > MAX_BACKUP_BYTES) {
+          toast.show(t('app.settings.backupTooLarge'), 'err');
+          return;
+        }
+        const parsed = parseAnchorFile(await file.text());
+        setCopyExisting(false);
+        setPendingImport(parsed);
       } catch {
-        toast.show(t('app.share.invalid'), 'err');
+        toast.show(t('app.settings.backupInvalid'), 'err');
       }
     };
     input.click();
@@ -104,15 +118,13 @@ export function SettingsScreen({ onOpenPro }: { onOpenPro: (reason: string) => v
         </div>
         <button
           type="button"
-          className={`icon-btn ${torchOn ? 'is-active' : ''}`}
-          onClick={async () => {
-            const ok = await setTorch(!torchOn);
-            if (!ok) toast.show(t('app.errors.torch'), 'warn');
-            setTorchOn(ok ? !torchOn : false);
-          }}
+          className={`icon-btn ${torch.on ? 'is-active' : ''}`}
+          disabled={torch.busy}
+          aria-busy={torch.busy}
+          onClick={() => void torch.toggle()}
           aria-label={t('app.find.torch')}
           title={t('app.find.torch')}
-          aria-pressed={torchOn}
+          aria-pressed={torch.on}
         >
           <Torch size={18} />
         </button>
@@ -249,6 +261,24 @@ export function SettingsScreen({ onOpenPro }: { onOpenPro: (reason: string) => v
         </div>
         <div className="setting-row">
           <div>
+            <div className="setting-row__label">{t('app.settings.proximitySound')}</div>
+            <div className="setting-row__sub">{t('app.settings.proximitySoundNote')}</div>
+          </div>
+          <button
+            type="button"
+            className={`switch setting-row__control ${plan === 'pro' && !settings.hapticsOnly ? 'is-on' : ''}`}
+            role="switch"
+            aria-label={t('app.settings.proximitySound')}
+            aria-checked={plan === 'pro' && !settings.hapticsOnly}
+            aria-disabled={plan !== 'pro'}
+            onClick={() => {
+              if (plan !== 'pro') { onOpenPro(t('app.pro.proximityBanner')); return; }
+              set('hapticsOnly', !settings.hapticsOnly);
+            }}
+          />
+        </div>
+        <div className="setting-row">
+          <div>
             <div className="setting-row__label">{t('app.settings.units')}</div>
             <div className="setting-row__sub">{settings.units === 'metric' ? t('app.settings.unitsMetric') : t('app.settings.unitsImperial')}</div>
           </div>
@@ -297,6 +327,19 @@ export function SettingsScreen({ onOpenPro }: { onOpenPro: (reason: string) => v
             {plan === 'pro' ? t('app.settings.licenseStatusPro') : t('app.settings.licenseStatusFree')}
           </span>
         </div>
+        {licenseStatus !== 'free' && licenseStatus !== 'active' && (
+          <div className="banner banner--warn" role="status" style={{ marginBottom: 10 }}>
+            <div className="banner__body">
+              <strong>{licenseStatus === 'missing' ? t('app.pro.savedLicenseMissing') : licenseStatus === 'expired' ? t('app.pro.savedLicenseExpired') : t('app.pro.savedLicenseInvalid')}</strong>
+              <span>{t('app.pro.savedLicenseRecovery')}</span>
+              {license.token && <details>
+                <summary>{t('app.pro.savedLicenseShow')}</summary>
+                <p>{t('app.pro.savedLicenseSecret')}</p>
+                <textarea className="field__textarea mono" readOnly value={license.token} aria-label={t('app.pro.savedLicenseShow')} />
+              </details>}
+            </div>
+          </div>
+        )}
         {plan === 'pro' ? (
           <div className="row row--between">
             <span className="muted">{license.fingerprint}</span>
@@ -317,17 +360,16 @@ export function SettingsScreen({ onOpenPro }: { onOpenPro: (reason: string) => v
           <span className="card__title">
             <Shield size={14} /> {t('app.settings.privacy')}
           </span>
-          <span className="mono">{formatBytes(storageBytes, locale)}</span>
+          <span className="mono">{t('app.settings.storageBody', { bytes: formatBytes(storageBytes, locale) })}</span>
         </div>
         <p className="muted">{t('app.settings.privacyBody')}</p>
+        <p className="muted">{t('app.settings.backupNote')}</p>
         <div className="row" style={{ flexWrap: 'wrap', marginTop: 8 }}>
-          <button type="button" className="btn btn--xs" onClick={() => void doExport()}>
-            <Download size={12} /> {t('app.settings.exportData')}
-          </button>
+          <BackupExportButton className="btn btn--xs" label={t('app.settings.exportData')} />
           <button type="button" className="btn btn--xs" onClick={doImport}>
             {t('app.settings.importData')}
           </button>
-          <button type="button" className="btn btn--xs btn--danger" onClick={() => setConfirmWipe(true)}>
+          <button type="button" className="btn btn--xs btn--danger" onClick={() => { setAllowTimerWipe(undefined); setConfirmWipe(true); }}>
             {t('app.settings.deleteAll')}
           </button>
         </div>
@@ -415,17 +457,84 @@ export function SettingsScreen({ onOpenPro }: { onOpenPro: (reason: string) => v
 
       {isDemo && <p className="muted" style={{ textAlign: 'center' }}>{t('app.demo.body')}</p>}
       <ConfirmDialog
+        open={pendingImport !== null}
+        title={t('app.settings.importPreviewTitle')}
+        body={pendingImport && (
+          <>
+            <p>{t('app.settings.importPreviewCount', { count: pendingImport.anchors.length })}</p>
+            <p>{t(copyMode ? 'app.settings.importPreviewCopyBreakdown' : 'app.settings.importPreviewBreakdown', { added: newAnchors, existing: alreadyPresent })}</p>
+            {alreadyPresent > 0 && <>
+              <label className="confirm__check">
+                <input type="checkbox" checked={copyExisting} onChange={(event) => setCopyExisting(event.target.checked)} />
+                <span>{t('app.settings.importPreviewCopyOption')}</span>
+              </label>
+              {copyMode && <p>{t('app.settings.importPreviewCopyDetail')}</p>}
+            </>}
+            {importConflict && <p>{t(copyMode ? 'app.settings.importPreviewConflictCopies' : 'app.settings.importPreviewConflict')}</p>}
+            <p>{t('app.settings.importPreviewScope')}</p>
+            <p>{t('app.settings.importPreviewReminders')}</p>
+            {pendingImport.kind === 'recovery' && <p>{t('app.settings.importPreviewRecovery', { count: pendingImport.unavailable })}</p>}
+            {pendingImport.omittedMedia > 0 && <p>{t('app.settings.importPreviewMedia', { count: pendingImport.omittedMedia })}</p>}
+            {storageProblem && <p>{t('app.settings.importPreviewStorage')}</p>}
+          </>
+        )}
+        confirmLabel={t('app.settings.importPreviewConfirm')}
+        confirmDisabled={importConflict && !copyMode}
+        cancelLabel={t('common.ctaCancel')}
+        onCancel={() => { setPendingImport(null); setCopyExisting(false); }}
+        onConfirm={() => {
+          const parsed = pendingImport;
+          if (!parsed) return;
+          let toImport = parsed.anchors;
+          let copies = 0;
+          if (copyMode) {
+            try {
+              const planned = makeBackupCopies(parsed.anchors, anchors, newId);
+              toImport = planned.anchors;
+              copies = planned.copied;
+            } catch {
+              toast.show(t('app.settings.importCopyFailed'), 'err');
+              return;
+            }
+          }
+          if (!importAnchors(toImport, 'backup', copyMode)) {
+            toast.show(t(copyMode ? 'app.settings.importCopyFailed' : 'app.settings.importPreviewConflict'), 'err');
+            return;
+          }
+          setPendingImport(null);
+          setCopyExisting(false);
+          const message = copyMode
+            ? t('app.settings.backupImportedCopyCounts', { added: newAnchors, copies })
+            : t('app.settings.backupImportedCounts', { added: newAnchors, existing: alreadyPresent });
+          const omitted = parsed.omittedMedia ? ` ${t('app.settings.backupOmittedCount', { count: parsed.omittedMedia })}` : '';
+          toast.show(message + omitted, parsed.omittedMedia || storageProblem ? 'warn' : 'ok');
+        }}
+      />
+
+      <ConfirmDialog
         open={confirmWipe}
         title={t('app.settings.deleteAll')}
-        body={t('app.settings.deleteAllConfirm')}
+        body={<>
+          <p>{t('app.settings.deleteAllConfirm')}</p>
+          {timersToWipe > 0 && <>
+            <p>{t('app.timer.resetWarning', { count: timersToWipe })}</p>
+            <label className="confirm__check">
+              <input type="checkbox" checked={currentTimers !== undefined && allowTimerWipe === currentTimers} onChange={(event) => setAllowTimerWipe(event.target.checked ? currentTimers : undefined)} />
+              <span>{t('app.timer.resetAnyway')}</span>
+            </label>
+          </>}
+        </>}
+        confirmDisabled={timersToWipe > 0 && allowTimerWipe !== currentTimers}
         confirmLabel={t('app.settings.deleteAll')}
         cancelLabel={t('common.ctaCancel')}
         danger
-        onCancel={() => setConfirmWipe(false)}
+        onCancel={() => { setConfirmWipe(false); setAllowTimerWipe(undefined); }}
         onConfirm={() => {
+          const result = clearAllData(allowTimerWipe);
+          if (result === 'parking') { setAllowTimerWipe(undefined); toast.show(t('app.timer.resetChanged'), 'warn'); return; }
           setConfirmWipe(false);
-          clearAllData();
-          toast.show(t('app.settings.deleteAll'), 'ok');
+          setAllowTimerWipe(undefined);
+          // A persistent storage warning describes a possibly partial reset.
         }}
       />
     </>

@@ -4,20 +4,22 @@ import {
   anchorToShare,
   buildShareLink,
   encodeSharePayload,
+  decodeSharePayload,
   PRODUCT,
   type Anchor,
 } from '@wai/shared';
-import { useApp, makePhotoRef } from '../store/AppStore';
+import { useApp } from '../store/AppStore';
 import { anchorFromShareCode } from '../store/shareImport';
 import { useT } from '../i18n/useT';
 import { useToast } from '../ui/Toast';
 import { Sheet } from '../ui/Sheet';
 import { saveExportFile, shareText } from '../platform/native';
+import { exportFilename } from '../platform/exportFilename';
 import { Camera, Check, Copy, Crown, Download, QrIcon, Share } from '../ui/icons';
 
 /**
- * Sharing without a server: a compact text code, a QR code, or a full JSON pack
- * (Pro) that includes the note and media references.
+ * Sharing a compact code, a QR link, or a separate Pro JSON export. The file
+ * can contain embedded media but does not include native files or support import.
  */
 const SITE = import.meta.env.VITE_WEBSITE_URL ?? PRODUCT.website;
 
@@ -32,45 +34,53 @@ export function ShareSheet({
   onClose: () => void;
   onUpgrade: (reason: string) => void;
 }) {
-  const { t, locale } = useT();
-  const { plan, importAnchors, addPhoto } = useApp();
+  const { t } = useT();
+  const { plan, importSharedAnchor } = useApp();
   const toast = useToast();
   const [includeNote, setIncludeNote] = useState(true);
   const [importCode, setImportCode] = useState('');
   const [showQr, setShowQr] = useState(false);
+  const [qrState, setQrState] = useState<'loading' | 'ready' | 'error'>('loading');
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const code = useMemo(() => (anchor ? encodeSharePayload(anchorToShare(anchor, includeNote)) : ''), [anchor, includeNote]);
+  // Reject an unusable or silently truncated export instead of showing a code
+  // that the recipient cannot import unchanged.
+  const validCode = useMemo(() => {
+    if (!anchor || !decodeSharePayload(code)) return false;
+    return anchor.name.length <= 120 && (!includeNote || ((anchor.note?.length ?? 0) <= 2000 && (anchor.zone?.length ?? 0) <= 200));
+  }, [anchor, code, includeNote]);
   /**
    * A share link is a normal https URL with the code in the fragment — the
-   * fragment never reaches the host, so the coordinates stay local. Messengers
-   * render it as a preview card, and without the app the web page explains the
-   * anchor and offers the hand-off.
+   * fragment is not sent in the HTTP request. Recipients, messengers and
+   * browser extensions can still read it; it is not encrypted.
    */
   const shareLink = useMemo(() => (code ? buildShareLink(code, SITE) : ''), [code]);
 
   useEffect(() => {
-    if (!showQr || !canvasRef.current || !code) return;
-    // The QR code carries the share link: scanning it on a phone opens the web
-    // preview, which hands the anchor over to the app. The bare code stays
-    // available above for offline copying.
-    void QRCode.toCanvas(canvasRef.current, shareLink || code, {
+    if (!showQr || !canvasRef.current || !code || !validCode) return;
+    let cancelled = false;
+    const canvas = canvasRef.current;
+    const temporary = document.createElement('canvas');
+    setQrState('loading');
+    canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    void QRCode.toCanvas(temporary, shareLink || code, {
       width: 340,
       margin: 1,
       errorCorrectionLevel: 'L',
       color: { dark: '#07101c', light: '#ffffff' },
-    }).catch(() => {});
-  }, [showQr, shareLink, code]);
+    }).then(() => {
+      if (cancelled) return;
+      canvas.width = temporary.width;
+      canvas.height = temporary.height;
+      canvas.getContext('2d')?.drawImage(temporary, 0, 0);
+      setQrState('ready');
+    }).catch(() => { if (!cancelled) setQrState('error'); });
+    return () => { cancelled = true; };
+  }, [showQr, shareLink, code, validCode]);
 
   if (!anchor) return null;
 
-  const shareAsText = async () => {
-    const payload = anchorToShare(anchor, includeNote);
-    const readable = `${anchor.name || t('app.anchor.untitled')}\n${payload.a.lat}, ${payload.a.lng}\n${includeNote && anchor.note ? anchor.note + '\n' : ''}\n${code}`;
-    const result = await shareText(readable, anchor.name || 'wAI');
-    if (result === 'copied') toast.show(t('common.copiedToClipboard'), 'ok');
-    if (result === 'failed') toast.show(t('app.errors.share'), 'err');
-  };
 
   const shareAsFile = async () => {
     if (plan !== 'pro') {
@@ -85,10 +95,15 @@ export function ShareSheet({
       code,
       anchor: {
         ...anchor,
-        photos: anchor.photos.map((photo) => ({ ...photo, file: photo.file.startsWith('data:') ? photo.file : undefined })),
+        note: includeNote ? anchor.note : undefined,
+        zone: includeNote ? anchor.zone : undefined,
+        // File paths are private to the originating device and are not media.
+        photos: anchor.photos.filter((photo) => photo.file.startsWith('data:')),
+        voices: anchor.voices.filter((voice) => voice.file.startsWith('data:')),
       },
     };
-    const filename = `wai-${(anchor.name || 'anchor').replace(/[^\w-]+/g, '_').slice(0, 30)}.waipack.json`;
+    const prefix = `wai-${(anchor.name || 'anchor').replace(/[^\w-]+/g, '_').slice(0, 30)}`;
+    const filename = exportFilename(prefix, 'waipack.json');
     const path = await saveExportFile(filename, JSON.stringify(pack, null, 2));
     toast.show(path ? t('app.share.fileSaved', { path }) : t('app.errors.generic'), path ? 'ok' : 'err');
   };
@@ -99,7 +114,10 @@ export function ShareSheet({
       toast.show(t('app.share.invalid'), 'err');
       return;
     }
-    importAnchors([anchor]);
+    if (!importSharedAnchor(anchor)) {
+      toast.show(t('app.share.idUnavailable'), 'err');
+      return;
+    }
     setImportCode('');
     toast.show(t('app.share.imported'), 'ok');
     onClose();
@@ -107,9 +125,8 @@ export function ShareSheet({
 
   /**
    * A share link is a normal https URL with the code in the fragment — the
-   * fragment never reaches the host, so the coordinates stay local. Messengers
-   * turn it into a preview card, and without the app the web page explains the
-   * anchor and offers the hand-off.
+   * fragment is not sent in the HTTP request; the recipient and intermediaries
+   * that receive the full link can still read the data.
    */
   const copyLink = async () => {
     try {
@@ -137,16 +154,18 @@ export function ShareSheet({
       closeLabel={t('common.ctaClose')}
       footer={
         <>
-          <button type="button" className="btn btn--ghost" onClick={() => setShowQr((value) => !value)}>
+          <button type="button" className="btn btn--ghost" disabled={!validCode} onClick={() => setShowQr((value) => !value)}>
             <QrIcon size={15} /> {t('app.share.asQr')}
           </button>
-          <button type="button" className="btn btn--primary" onClick={() => void shareAsLink()}>
+          <button type="button" className="btn btn--primary" disabled={!validCode} onClick={() => void shareAsLink()}>
             <Share size={15} /> {t('app.share.asLink')}
           </button>
         </>
       }
     >
       <p className="muted">{t('app.share.subtitle')}</p>
+      <p className="muted">{t('app.share.codeContents')}</p>
+      {!validCode && <p role="alert" className="banner banner--warn">{t('app.share.codeTooLong')}</p>}
 
       <div className="card">
         <div className="row row--between">
@@ -185,9 +204,15 @@ export function ShareSheet({
           <button
             type="button"
             className="btn btn--xs"
+            disabled={!validCode}
             onClick={() => {
-              void navigator.clipboard?.writeText(code);
-              toast.show(t('common.copiedToClipboard'), 'ok');
+              void (async () => {
+                try {
+                  if (!navigator.clipboard) throw new Error('clipboard unavailable');
+                  await navigator.clipboard.writeText(code);
+                  toast.show(t('common.copiedToClipboard'), 'ok');
+                } catch { toast.show(t('app.errors.generic'), 'err'); }
+              })();
             }}
           >
             <Copy size={12} /> {t('common.ctaCopy')}
@@ -204,23 +229,23 @@ export function ShareSheet({
           {`${shareLink.slice(0, 34)}…${shareLink.slice(-8)}`}
         </code>
         <div className="row" style={{ marginTop: 8 }}>
-          <button type="button" className="btn btn--xs" onClick={() => void copyLink()}>
+          <button type="button" className="btn btn--xs" disabled={!validCode} onClick={() => void copyLink()}>
             <Copy size={12} /> {t('app.share.copyLink')}
           </button>
           <span className="muted">{t('app.share.linkHint')}</span>
         </div>
       </div>
 
-      {showQr && (
+      {showQr && validCode && (
         <div className="card" style={{ display: 'grid', justifyItems: 'center', gap: 8 }}>
-          <div className="qr-frame">
-            <canvas ref={canvasRef} />
+          <div className="qr-frame" style={{ display: qrState === 'ready' ? undefined : 'none' }}>
+            <canvas key={code} ref={canvasRef} />
           </div>
-          <p className="muted">{t('app.share.qrHint')}</p>
+          {qrState === 'error' ? <p role="alert">{t('app.share.qrError')}</p> : <p className="muted">{t('app.share.qrHint')}</p>}
         </div>
       )}
 
-      <button type="button" className="btn btn--block" onClick={() => void shareAsFile()}>
+      <button type="button" className="btn btn--block" disabled={!validCode} onClick={() => void shareAsFile()}>
         <Download size={15} /> {t('app.share.asFile')} {plan === 'pro' ? '' : <Crown size={12} />}
       </button>
       <p className="muted">{t('app.share.mediaProNote')}</p>

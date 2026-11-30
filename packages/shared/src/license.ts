@@ -17,7 +17,7 @@
  */
 import * as ed from '@noble/ed25519';
 import { sha256, sha512 } from '@noble/hashes/sha2.js';
-import { ISSUER_PUBLIC_KEY } from './license-key';
+import { ISSUER_PUBLIC_KEY } from './license-key.ts';
 
 // Wire the synchronous hash implementations (needed for sign/verify in browsers
 // and WebViews where WebCrypto Ed25519 is not available).
@@ -59,6 +59,8 @@ export interface LicenseVerification {
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+/** Limit untrusted pasted input before decoding, parsing or hashing it. */
+export const MAX_LICENSE_TOKEN_CHARS = 16 * 1024;
 
 export function base64urlEncode(bytes: Uint8Array): string {
   let out = '';
@@ -99,7 +101,7 @@ export function base64urlDecode(input: string): Uint8Array {
 
 export function hexToBytes(hex: string): Uint8Array {
   const clean = hex.replace(/^0x/, '');
-  if (clean.length % 2 !== 0) throw new Error('odd hex length');
+  if (clean.length % 2 !== 0 || !/^[0-9a-f]*$/i.test(clean)) throw new Error('invalid hex');
   const out = new Uint8Array(clean.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
   return out;
@@ -141,12 +143,36 @@ export async function issueLicense(
   return `WAI1.${body}.${base64urlEncode(signature)}`;
 }
 
-/** Verify a license token entirely offline. */
-export async function verifyLicense(
+/** Decode only complete base64 strings, while retaining historical padding and alphabet tolerance. */
+function decodeTokenPart(part: string): Uint8Array {
+  if (!/^[A-Za-z0-9_+\/-]+={0,2}$/.test(part)) throw new Error('invalid base64');
+  const unpadded = part.replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const padding = part.length - part.replace(/=+$/, '').length;
+  if (unpadded.length % 4 === 1 || (padding && (part.length % 4 !== 0 || padding !== (4 - unpadded.length % 4) % 4))) {
+    throw new Error('invalid base64 padding');
+  }
+  const bytes = base64urlDecode(part);
+  if (base64urlEncode(bytes) !== unpadded) throw new Error('noncanonical base64');
+  return bytes;
+}
+
+/** Validate data types before treating signed content as a licence. */
+function validLicenseFields(value: Record<string, unknown>): boolean {
+  const timestamp = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+  return typeof value.id === 'string' && value.id.length > 0 && timestamp(value.iat)
+    && (value.exp === undefined || timestamp(value.exp))
+    && (value.sub === undefined || typeof value.sub === 'string')
+    && (value.via === undefined || typeof value.via === 'string')
+    && (value.seats === undefined || (typeof value.seats === 'number' && Number.isSafeInteger(value.seats) && value.seats > 0));
+}
+
+/** Synchronous offline verification allows an entitlement decision before first paint. */
+export function verifyLicenseSync(
   token: string,
   issuerPublicKey: string = DEFAULT_ISSUER_PUBLIC_KEY,
   now: number = Math.floor(Date.now() / 1000),
-): Promise<LicenseVerification> {
+): LicenseVerification {
+  if (typeof token !== 'string' || token.length > MAX_LICENSE_TOKEN_CHARS) return { ok: false, reason: 'malformed' };
   const trimmed = token.trim().replace(/\s+/g, '');
   const parts = trimmed.split('.');
   if (parts.length !== 3 || parts[0] !== 'WAI1') return { ok: false, reason: 'malformed' };
@@ -155,19 +181,23 @@ export async function verifyLicense(
   let signature: Uint8Array;
   let publicKey: Uint8Array;
   try {
-    payload = JSON.parse(new TextDecoder().decode(base64urlDecode(body))) as LicensePayload;
-    signature = base64urlDecode(sigB64);
+    const decoded = new TextDecoder('utf-8', { fatal: true }).decode(decodeTokenPart(body));
+    const parsed: unknown = JSON.parse(decoded);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, reason: 'malformed' };
+    const record = parsed as Record<string, unknown>;
+    if (!validLicenseFields(record) || canonicalJson(record) !== decoded) return { ok: false, reason: 'malformed' };
+    payload = record as unknown as LicensePayload;
+    signature = decodeTokenPart(sigB64);
     publicKey = hexToBytes(issuerPublicKey);
+    if (signature.length !== 64 || publicKey.length !== 32) return { ok: false, reason: 'malformed' };
   } catch {
-    return { ok: false, reason: 'malformed' };
-  }
-  if (canonicalJson(payload) !== new TextDecoder().decode(base64urlDecode(body))) {
+    // Includes invalid UTF-8, JSON, excessive nesting, base64 or public key.
     return { ok: false, reason: 'malformed' };
   }
   if (payload.p !== 'wai') return { ok: false, reason: 'wrong-product' };
   let valid = false;
   try {
-    valid = await ed.verifyAsync(signature, utf8(body), publicKey);
+    valid = ed.verify(signature, utf8(body), publicKey);
   } catch {
     valid = false;
   }
@@ -179,6 +209,15 @@ export async function verifyLicense(
     return { ok: false, reason: 'not-pro', payload };
   }
   return { ok: true, payload };
+}
+
+/** Async API retained for existing callers. */
+export async function verifyLicense(
+  token: string,
+  issuerPublicKey: string = DEFAULT_ISSUER_PUBLIC_KEY,
+  now: number = Math.floor(Date.now() / 1000),
+): Promise<LicenseVerification> {
+  return verifyLicenseSync(token, issuerPublicKey, now);
 }
 
 /** Short, human transcribable fingerprint of a license – used in support mails. */

@@ -1,57 +1,69 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { tArray } from '@wai/shared';
 import { useApp } from '../store/AppStore';
 import { useT } from '../i18n/useT';
-import { getPermissions, requestMotionPermission } from '../platform/native';
-import { Anchor, Camera, Compass, ChevronRight, Check, Shield } from '../ui/icons';
+import { getLocationPermission } from '../platform/native';
+import { Anchor, Camera, Compass, ChevronRight, Shield } from '../ui/icons';
 
 const SLIDE_ICONS = [Anchor, Camera, Compass];
 
-export function Onboarding({ onDone }: { onDone: () => void }) {
+export function Onboarding({ onDone, backRef }: { onDone: () => void; backRef: RefObject<(() => boolean) | null> }) {
   const { t, locale } = useT();
   const { updateSettings, setLocale, requestPermissions } = useApp();
   const [step, setStep] = useState(0);
   const [asking, setAsking] = useState(false);
-  /** Gesetzt, wenn nach dem Antrag kein einziges Recht erteilt wurde. */
-  const [denied, setDenied] = useState<Record<'location' | 'camera' | 'microphone', string> | null>(null);
+  const [locationStatus, setLocationStatus] = useState<Awaited<ReturnType<typeof getLocationPermission>> | null>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => { request.current?.abort(); }, []);
   const slides = tArray<{ title: string; body: string }>(locale, 'app.onboarding.slides');
 
-  const finish = async () => {
+  useEffect(() => {
+    const back = () => {
+      // Do not navigate away while permission requests are in flight.
+      if (asking) return true;
+      if (step === 0) return false;
+      setStep((current) => Math.max(0, current - 1));
+      return true;
+    };
+    backRef.current = back;
+    return () => { if (backRef.current === back) backRef.current = null; };
+  }, [asking, step, backRef]);
+
+  const finish = () => {
+    request.current?.abort();
+    request.current = null;
     updateSettings({ onboardingDone: true });
     onDone();
   };
 
-  /**
-   * Berechtigungen anfragen – und danach ehrlich berichten.
-   *
-   * Vorher fragte diese Funktion dreimal hintereinander, schloss die Einführung
-   * in jedem Fall und zeigte danach dieselbe App wie vorher. Auf einem Gerät, auf
-   * dem der Nutzer „Ablehnen" tippte, war das Ergebnis nicht unterscheidbar von
-   * „Erlauben". Jetzt bleibt der Bildschirm stehen, wenn nichts erteilt wurde,
-   * und sagt welches Recht fehlt und was ohne es trotzdem geht.
-   */
   const grantPermissions = async () => {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLocationStatus(null);
     setAsking(true);
-    await requestMotionPermission();
-    await requestPermissions();
-    const state = await getPermissions();
-    setAsking(false);
-    const granted = (['location', 'camera', 'microphone'] as const).filter(
-      (key) => state[key] === 'granted',
-    );
-    if (granted.length === 0) {
-      setDenied({ location: state.location, camera: state.camera, microphone: state.microphone });
-      return;
+    try {
+      await requestPermissions(controller.signal);
+      if (controller.signal.aborted) return;
+      const state = await getLocationPermission();
+      if (!controller.signal.aborted) setLocationStatus(state);
+    } catch {
+      if (!controller.signal.aborted) setLocationStatus('unavailable');
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        if (!controller.signal.aborted) setAsking(false);
+      }
     }
-    void finish();
   };
 
   return (
     <div
       style={{
         display: 'grid',
-        gridTemplateRows: '1fr auto',
+        gridTemplateRows: 'minmax(min-content, 1fr) auto',
         height: '100dvh',
+        overflowY: 'auto',
         maxWidth: 560,
         marginInline: 'auto',
         padding: 'calc(18px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px))',
@@ -117,38 +129,20 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             </span>
             <h1 style={{ fontSize: 24 }}>{t('app.onboarding.permissionTitle')}</h1>
             <p style={{ color: 'var(--text-2)', fontSize: 14, lineHeight: 1.6 }}>{t('app.onboarding.permissionBody')}</p>
-            {/**
-              * Vorher standen hier vier Häkchen, bevor irgendetwas gefragt wurde –
-              * ein Versprechen, kein Zustand. Solange nichts erteilt ist, sagt die
-              * Liste, was die Sensoren *können* (nicht: was schon erlaubt ist), und
-              * nach einer Ablehnung steht der echte Zustand da.
-              */}
-            <div className="card" style={{ display: 'grid', gap: 6 }}>
-              {[
-                t('app.settings.gpsStatus'),
-                t('app.settings.magStatus'),
-                t('app.settings.accelStatus'),
-                t('app.settings.gyroStatus'),
-              ].map((label) => (
-                <div key={label} className="row row--between">
-                  <span className="muted">{label}</span>
-                  {denied ? (
-                    <span className="muted" style={{ fontSize: 11 }}>
-                      {label === t('app.settings.gpsStatus')
-                        ? denied.location === 'denied'
-                          ? t('app.onboarding.stateDenied')
-                          : denied.location === 'granted'
-                            ? t('app.onboarding.stateGranted')
-                            : t('app.onboarding.stateNotAsked')
-                        : t('app.onboarding.stateNotAsked')}
-                    </span>
-                  ) : (
-                    <Check size={14} style={{ color: 'var(--mint)' }} />
-                  )}
-                </div>
-              ))}
+            <div className="card" aria-live="polite" style={{ display: 'grid', gap: 6 }}>
+              <strong>{t('app.onboarding.locationStatusTitle')}</strong>
+              <span className="muted">
+                {asking ? t('app.onboarding.locationChecking')
+                  : locationStatus === null ? t('app.onboarding.locationUnchecked')
+                  : locationStatus === 'precise' ? t('app.onboarding.locationPrecise')
+                  : locationStatus === 'approximate' ? t('app.onboarding.locationApproximate')
+                  : locationStatus === 'denied' ? t('app.onboarding.locationDenied')
+                  : locationStatus === 'prompt' ? t('app.onboarding.locationPrompt')
+                  : locationStatus === 'demo' ? t('app.onboarding.locationDemo')
+                  : t('app.onboarding.locationUnavailable')}
+              </span>
+              <span className="muted">{t('app.onboarding.locationCaveat')}</span>
             </div>
-            {denied && <p className="muted">{t('app.onboarding.permissionDenied')}</p>}
           </div>
         )}
       </div>
@@ -188,7 +182,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           )}
           {step === slides.length && (
             <button type="button" className="btn btn--xs" onClick={() => void finish()}>
-              {denied ? t('app.onboarding.permissionContinue') : t('app.onboarding.permissionLater')}
+              {locationStatus === null ? t('app.onboarding.permissionLater') : t('app.onboarding.permissionContinue')}
             </button>
           )}
         </div>

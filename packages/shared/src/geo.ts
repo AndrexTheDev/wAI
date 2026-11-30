@@ -6,8 +6,6 @@
  * in a forest without any connectivity.
  */
 
-import { floorForm } from './i18n';
-
 export const EARTH_RADIUS_M = 6371008.8;
 
 export interface LatLng {
@@ -50,13 +48,33 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
   return 2 * EARTH_RADIUS_M * Math.asin(clamp(Math.sqrt(h), 0, 1));
 }
 
-/** Initial bearing from a to b, degrees clockwise from true north in [0,360). */
+/** Raw initial bearing formula. Use bearingDegOrNull for user-facing guidance:
+ * coincident/antipodal coordinates and origin poles have no unique bearing. */
 export function bearingDeg(a: LatLng, b: LatLng): number {
   const lat1 = toRad(a.lat);
   const lat2 = toRad(b.lat);
   const dLng = toRad(b.lng - a.lng);
   const y = Math.sin(dLng) * Math.cos(lat2);
   const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return normalizeDeg(toDeg(Math.atan2(y, x)));
+}
+
+/**
+ * A bearing is not defined at the origin pole, or when the two points coincide
+ * or are antipodal. Reject an approximately one-centimetre neighbourhood of
+ * both singularities as well, so floating-point noise cannot invent a direction.
+ * This numerical guard is not an estimate of real-world position accuracy.
+ */
+export function bearingDegOrNull(a: LatLng, b: LatLng): number | null {
+  if (![a.lat, a.lng, b.lat, b.lng].every(Number.isFinite) ||
+      Math.abs(a.lat) > 90 || Math.abs(b.lat) > 90 ||
+      Math.abs(a.lng) > 180 || Math.abs(b.lng) > 180 || Math.abs(a.lat) === 90) return null;
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  if (Math.hypot(x, y) <= Math.sin(0.01 / EARTH_RADIUS_M)) return null;
   return normalizeDeg(toDeg(Math.atan2(y, x)));
 }
 
@@ -77,7 +95,7 @@ export function metersPerDegree(lat: number): { lat: number; lng: number } {
 export function toLocal(origin: LatLng, point: LatLng): LocalPoint {
   const mpd = metersPerDegree(origin.lat);
   return {
-    east: (point.lng - origin.lng) * mpd.lng,
+    east: angleDelta(origin.lng, point.lng) * mpd.lng,
     north: (point.lat - origin.lat) * mpd.lat,
   };
 }
@@ -87,7 +105,7 @@ export function fromLocal(origin: LatLng, local: LocalPoint): LatLng {
   const mpd = metersPerDegree(origin.lat);
   return {
     lat: origin.lat + local.north / mpd.lat,
-    lng: origin.lng + local.east / mpd.lng,
+    lng: angleDelta(0, origin.lng + local.east / mpd.lng),
   };
 }
 
@@ -178,88 +196,35 @@ export function formatBearing(deg: number, locale: 'de' | 'en'): string {
   const norm = normalizeDeg(deg);
   const table = locale === 'de' ? CARDINALS_DE : CARDINALS_EN;
   const idx = Math.round(norm / 45) % 8;
-  return `${table[idx]} ${Math.round(norm)}°`;
+  return `${table[idx]} ${Math.round(norm) % 360}°`;
 }
 
 /**
- * Where was the photo taken from, as a sentence?
- *
- * Ein Referenzfoto hilft nur, wenn man weiß, aus welcher Richtung es aufgenommen
- * wurde: „aufgenommen aus Südwest – dreh dich nach links" beantwortet die Frage,
- * die man im Parkhaus tatsächlich hat. Die Richtung wurde bisher gespeichert
- * (`PhotoRef.heading`) und nie angezeigt.
- *
- * Ohne Kompasskurs des Geräts (oder ohne gespeicherte Richtung) bleibt nur die
- * Aufnahmerichtung als Himmelsrichtung – geraten wird nichts.
+ * @deprecated Legacy photo headings have no trustworthy capture-time provenance.
+ * Keep this API fail-closed for older consumers; never infer a turn from them.
  */
 export function photoHeadingHint(
-  photoHeading: number | undefined,
-  currentHeading: number | null,
-  locale: 'de' | 'en',
+  _photoHeading: number | undefined,
+  _currentHeading: number | null,
+  _locale: 'de' | 'en',
 ): { text: string; turn: 'left' | 'right' | 'none' } | null {
-  if (typeof photoHeading !== 'number' || !Number.isFinite(photoHeading)) return null;
-  const from = formatBearing(photoHeading, locale);
-  if (typeof currentHeading !== 'number' || !Number.isFinite(currentHeading)) {
-    return { text: locale === 'de' ? `Aufgenommen aus ${from}` : `Taken facing ${from}`, turn: 'none' };
-  }
-  const delta = angleDelta(currentHeading, photoHeading);
-  const degrees = Math.round(Math.abs(delta));
-  // Unter 25° ist „dreh dich" keine Hilfe mehr, sondern Rauschen.
-  if (degrees < 25) {
-    return { text: locale === 'de' ? `Aufgenommen aus ${from} – du schaust hin` : `Taken facing ${from} – you are facing it`, turn: 'none' };
-  }
-  const turn = delta > 0 ? 'right' : 'left';
-  const text =
-    locale === 'de'
-      ? `Aufgenommen aus ${from} – dreh dich ${degrees}° nach ${turn === 'right' ? 'rechts' : 'links'}`
-      : `Taken facing ${from} – turn ${degrees}° ${turn}`;
-  return { text, turn };
+  return null;
 }
 
 /**
- * Rough vertical guidance when barometric / GPS altitude is available.
- * Returns a human readable layer hint plus the numeric delta.
+ * Difference between two reported altitude values, not a floor or direction.
+ * We do not have vertical uncertainty for either value, and old/manual values
+ * may use different references. Null means a comparison is unavailable.
  */
 export interface ElevationHint {
-  delta: number;
-  level: 'same' | 'higher' | 'lower';
-  /** Estimated floors, 3 m per storey – car parks and buildings. */
-  floors: number;
-  /** True when the difference is too large to be a building – do not quote floors. */
-  implausible?: boolean;
+  delta: number | null;
 }
 
 export function elevationHint(targetAltitude?: number, currentAltitude?: number): ElevationHint {
-  if (
-    typeof targetAltitude !== 'number' ||
-    typeof currentAltitude !== 'number' ||
-    !Number.isFinite(targetAltitude) ||
-    !Number.isFinite(currentAltitude)
-  ) {
-    return { delta: 0, level: 'same', floors: 0 };
-  }
+  if (typeof targetAltitude !== 'number' || typeof currentAltitude !== 'number' ||
+      !Number.isFinite(targetAltitude) || !Number.isFinite(currentAltitude)) return { delta: null };
   const delta = targetAltitude - currentAltitude;
-  const tolerance = 1.5;
-  if (Math.abs(delta) <= tolerance) return { delta, level: 'same', floors: 0 };
-
-  /**
-   * Ein Höhenunterschied ist nur dann eine Aussage über Etagen, wenn er plausibel
-   * zu einem Gebäude passt. Ein Demo-Anker bei 640 m und ein Kompass bei 411 m
-   * ergaben „ca. 76 Etage(n)" — technisch korrekt gerechnet und trotzdem Unsinn:
-   * bei über 60 m Differenz ist die Ursache eine andere (falscher Ort, falsche
-   * Höhenreferenz), und die App sollte das zugeben statt eine Zahl zu erfinden.
-   */
-  const FLOOR_HEIGHT_M = 3;
-  const PLAUSIBLE_BUILDING_M = 60;
-  const magnitude = Math.abs(delta);
-  if (magnitude > PLAUSIBLE_BUILDING_M) {
-    return { delta, level: delta > 0 ? 'higher' : 'lower', floors: 0, implausible: true };
-  }
-  return {
-    delta,
-    level: delta > 0 ? 'higher' : 'lower',
-    floors: Math.max(1, Math.round(magnitude / FLOOR_HEIGHT_M)),
-  };
+  return { delta: Number.isFinite(delta) ? delta : null };
 }
 
 /**
@@ -269,6 +234,9 @@ export function elevationHint(targetAltitude?: number, currentAltitude?: number)
  */
 export function simplifyTrail<T extends LatLng>(points: T[], epsilonMeters = 4): T[] {
   if (points.length <= 2) return [...points];
+  // The local equirectangular approximation is not suitable for polar or
+  // geographically extensive paths. Keep samples rather than reshape them.
+  if (points.some((p) => Math.abs(p.lat) >= 89.9 || distanceMeters(points[0], p) > 50_000)) return [...points];
   const keep = new Array<boolean>(points.length).fill(false);
   keep[0] = true;
   keep[points.length - 1] = true;
@@ -319,7 +287,7 @@ export function trailLength(points: LatLng[]): number {
 export function guidanceText(
   distance: number,
   relative: number,
-  elevation: ElevationHint,
+  _elevation: ElevationHint,
   locale: 'de' | 'en',
 ): string {
   const abs = Math.abs(relative);
@@ -348,27 +316,17 @@ export function guidanceText(
             ? 'hinter dir'
             : 'behind you';
 
-  const elevationText =
-    elevation.level === 'same'
-      ? ''
-      : // Bei unplausiblem Unterschied keine Etagen erfinden (siehe elevationHint).
-        elevation.implausible
-        ? ''
-        : (() => {
-            // „3 Etagen höher", nicht „3 Etage(n) höher" – die Form entscheidet die
-            // Zahl, nicht der Platzhalter.
-            const floors = elevation.floors || 1;
-            const word = floorForm(floors, locale);
-            const direction =
-              locale === 'de'
-                ? elevation.level === 'higher'
-                  ? 'höher'
-                  : 'tiefer'
-                : elevation.level === 'higher'
-                  ? 'up'
-                  : 'down';
-            return ` · ${floors} ${word} ${direction}`;
-          })();
+  // Altitude uncertainty is unknown: do not turn raw differences into floor
+  // counts or spoken directional instructions. The UI explains the limitation.
+  return `${formatDistance(distance, locale)} ${dir}`;
+}
 
-  return `${formatDistance(distance, locale)} ${dir}${elevationText}`;
+/** Return a heading only for an absolute orientation or a platform compass.
+ * Relative device orientation is not a compass and must not steer guidance.
+ * This does not establish sensor accuracy or compensate for screen rotation.
+ */
+export function absoluteOrientationHeading(alpha: number | null, absolute: boolean, compass: number | null): number | null {
+  if (compass != null && Number.isFinite(compass)) return normalizeDeg(compass);
+  if (absolute && alpha != null && Number.isFinite(alpha)) return normalizeDeg(360 - alpha);
+  return null;
 }

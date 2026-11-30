@@ -8,7 +8,7 @@ import type { LegalDocument } from './types';
 export const privacy: LegalDocument = {
   slug: 'privacy',
   updated: '2026-11-25',
-  version: '1.0',
+  version: '1.3',
   de: {
     title: 'Datenschutzhinweis',
     subtitle: 'Wie wAI mit deinen Daten umgeht – kurz gesagt: so wenig wie möglich, so lokal wie möglich.',
@@ -40,15 +40,15 @@ export const privacy: LegalDocument = {
             type: 'ul',
             items: [
               'Keine Konten, keine Registrierung, kein Login.',
-              'Keine Übertragung von Ankerdaten, Fotos, Sprachnotizen oder Verläufen an uns oder Dritte.',
+              'Keine automatische Übertragung von Ankerdaten, Fotos, Sprachnotizen oder Verläufen an uns oder Dritte. Beim eigenen Teilen oder Kopieren von Exportdateien bestimmst du die Empfänger.',
               'Keine Analyse-, Werbe- oder Crash-Reporting-SDKs von Drittanbietern.',
-              'Keine Cloud-Synchronisation. Backups erfolgen nur, wenn du sie selbst über dein Android-System einrichtest.',
+              'Keine Cloud-Synchronisation durch wAI. Ein manueller Export ist möglich, aber keine vollständige Sicherung.',
               'Die Kernfunktionen arbeiten vollständig offline.',
             ],
           },
           {
             type: 'note',
-            text: 'Wenn du ein Android-Backup (z. B. Google Drive) für deine Gerätedaten aktiviert hast, können App-Daten im Rahmen dieses Systembackups gesichert werden. Das ist eine Funktion deines Betriebssystems, nicht der App; die Kontrolle darüber liegt bei dir in den Android-Einstellungen.',
+            text: 'Die Android-App ist so konfiguriert, dass automatische App-Backups und Geräteübertragungen ausgeschlossen werden. Das Verhalten kann je nach Android-Version und Hersteller abweichen; verlasse dich nicht auf eine automatische Sicherung. Manuelle JSON-Exporte sind unverschlüsselt, enthalten nicht alle Medien und stellen beim Import nur Anker wieder her. Behandle Exportdateien vertraulich und prüfe deine Sicherung.',
           },
         ],
       },
@@ -62,13 +62,13 @@ export const privacy: LegalDocument = {
           },
           {
             type: 'p',
-            text: 'Die App speichert auf deinem Gerät: Ankerpunkte (Breiten- und Längengrad, Höhe, Genauigkeit), Titel, Kategorien, Textnotizen, Fotos, Sprachnotizen, Zonen- und Parkinformationen, optional aufgezeichnete Wegspuren, Favoriten, Archivstatus sowie Zeitstempel. Diese Daten werden in einer lokalen Datenbank und im app-eigenen Dateispeicher abgelegt.',
+            text: 'Die App speichert auf deinem Gerät: Ankerpunkte (Breiten- und Längengrad, Höhe, Genauigkeit), Titel, Kategorien, Textnotizen, Fotos, Sprachnotizen, Zonen- und Parkinformationen, optional aufgezeichnete Wegspuren, Favoriten, Archivstatus sowie Zeitstempel. Diese Daten werden im lokalen App-Speicher und im app-eigenen Dateispeicher abgelegt.',
           },
           {
             type: 'ul',
             items: [
               'Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung der von dir angeforderten Funktion) bzw. deine Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO für die Nutzung von Standort, Kamera und Mikrofon.',
-              'Speicherdauer: bis du den Anker löschst, die App deinstallierst oder die Daten in den Einstellungen entfernst. Wir haben keinen Zugriff und keine Kopie.',
+              'Speicherdauer: Ankereinträge werden beim Löschen oder Zurücksetzen aus dem App-Speicher entfernt, sofern das Speichern gelingt. Native Foto- und Audiodateien können dabei im App-Dateispeicher verbleiben. Separat gespeicherte Exporte und andere Kopien bleiben bestehen.',
               'Empfänger: keine. Es findet keine Übermittlung an uns oder an Dritte statt.',
             ],
           },
@@ -114,14 +114,15 @@ export const privacy: LegalDocument = {
           },
           {
             type: 'p',
-            text: 'Teilen ist ein Vorgang, den du selbst auslöst. Beim Teilen erzeugt die App einen Link bzw. Code, in dem die Ankerdaten (Name, Kategorie, Koordinaten, Höhe, optional Notiz und Zone) direkt enthalten sind. Dieser Link wird ausschließlich über die von dir gewählte App (z. B. Messenger oder Mail) übermittelt – nicht über unsere Systeme. Wir erhalten davon keine Kopie und können ihn nicht einsehen.',
+            text: 'Teilen ist ein Vorgang, den du selbst auslöst. Der unverschlüsselte Link bzw. Code enthält Ankerdaten (Name, Kategorie, Koordinaten, Höhe, Erstellungszeit, optional Notiz und Zone). Empfänger und beteiligte Apps können den vollständigen Inhalt lesen. Die Vorschauseite wird beim Öffnen über ihren Hoster abgerufen.',
           },
           {
             type: 'ul',
             items: [
-              'Der Link enthält die Daten im Fragment (dem Teil nach dem #). Dieses Fragment wird vom Browser nicht an den Webserver übertragen, auf dem die Vorschauseite liegt.',
-              'Die Vorschauseite (…/a/#…) liest den Code ausschließlich lokal in deinem Browser aus, um Name, Notiz und Koordinaten anzuzeigen. Es findet keine Speicherung, keine Auswertung und keine Übermittlung an uns statt; die Seite ist für Suchmaschinen gesperrt.',
+              'Der erzeugte Link enthält die Daten im Fragment (nach dem #), das der Browser nicht in der HTTP-Anfrage überträgt. Wird ein Code dagegen in einen URL-Abfrageparameter gesetzt, kann er an den Hosting-Server übertragen und dort protokolliert werden.',
+              'Die Vorschauseite (…/a/#…) liest den Code im Browser, um Name, Notiz und Koordinaten anzuzeigen. Der Host kann übliche Zugriffsdaten wie die IP-Adresse erhalten. Die Seite weist Suchmaschinen an, sie nicht zu indexieren; dies ist keine Zugriffsbeschränkung.',
               'Bitte beachte, dass Empfänger und Betreiber des von dir genutzten Messengers den Inhalt sehen können. Teile Anker nur mit Personen, denen du deinen Standort anvertrauen würdest.',
+              'Eine Pro-Datei kann weitere Ankerdaten einschließlich Verlauf und eingebetteter Medien enthalten; native Mediendateien fehlen. Sie ist unverschlüsselt und derzeit nicht in wAI importierbar.',
               'Ein empfangener Anker wird erst durch dein Bestätigen (bzw. das Öffnen des Links in der App) lokal gespeichert und kann jederzeit gelöscht werden.',
             ],
           },
@@ -225,7 +226,7 @@ export const privacy: LegalDocument = {
           {
             type: 'ul',
             items: [
-              'Für lokal gespeicherte App-Daten kannst du Auskunft, Berichtigung und Löschung direkt in der App vornehmen (Datenexport und „Alle Daten löschen“ in den Einstellungen).',
+              'In der App kannst du Anker bearbeiten und zurücksetzen sowie einen begrenzten Datenexport erstellen. Das Zurücksetzen entfernt native Foto- und Audiodateien oder externe Kopien nicht; die vollständige Löschung auf dem Gerät und in Kopien muss gesondert berücksichtigt werden.',
               'Für Anfragen zu Support-Mails und Lizenzdaten wende dich an hippie.highho@gmail.com.',
               'Du hast das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren, insbesondere in dem Mitgliedstaat deines Aufenthaltsorts, deines Arbeitsplatzes oder des Orts des mutmaßlichen Verstoßes (Art. 77 DSGVO).',
             ],
@@ -312,15 +313,15 @@ export const privacy: LegalDocument = {
             type: 'ul',
             items: [
               'No accounts, no registration, no login.',
-              'No transfer of anchor data, photos, voice notes or trails to us or to third parties.',
+              'No automatic transfer of anchor data, photos, voice notes or trails to us or third parties. You choose the recipients when you share or copy export files yourself.',
               'No third-party analytics, advertising or crash-reporting SDKs.',
-              'No cloud synchronisation. Backups happen only if you set them up yourself through your Android system.',
+              'No cloud synchronisation by wAI. A manual export is available but is not a complete backup.',
               'The core features work fully offline.',
             ],
           },
           {
             type: 'note',
-            text: 'If you have enabled an Android backup (e.g. Google Drive) for your device data, app data may be included in that system backup. This is a feature of your operating system, not of the app; you control it in the Android settings.',
+            text: 'The Android app is configured to exclude automatic app backups and device transfers. Behaviour may vary by Android version and manufacturer; do not rely on an automatic backup. Manual JSON exports are unencrypted, do not include all media, and only restore anchors on import. Keep export files private and check your backup.',
           },
         ],
       },
@@ -331,13 +332,13 @@ export const privacy: LegalDocument = {
           { type: 'h3', text: '3.1 Locally stored data' },
           {
             type: 'p',
-            text: 'The app stores on your device: anchor points (latitude and longitude, altitude, accuracy), titles, categories, text notes, photos, voice notes, zone and parking information, optionally recorded trails, favourites, archive status and timestamps. This data is kept in a local database and in the app’s own file storage.',
+            text: 'The app stores on your device: anchor points (latitude and longitude, altitude, accuracy), titles, categories, text notes, photos, voice notes, zone and parking information, optionally recorded trails, favourites, archive status and timestamps. This data is kept in local app storage and in the app’s own file storage.',
           },
           {
             type: 'ul',
             items: [
               'Legal basis: Art. 6(1)(b) GDPR (provision of the requested feature) and your consent under Art. 6(1)(a) GDPR for the use of location, camera and microphone.',
-              'Retention: until you delete the anchor, uninstall the app or remove the data in settings. We have no access and no copy.',
+              'Retention: anchor entries are removed from app storage on deletion or reset if storage succeeds. Native photo and audio files may remain in app file storage. Separately saved exports and other copies remain.',
               'Recipients: none. No transfer to us or to third parties takes place.',
             ],
           },
@@ -368,14 +369,15 @@ export const privacy: LegalDocument = {
           { type: 'h3', text: '3.6 Shared anchors and links' },
           {
             type: 'p',
-            text: 'Sharing is an action you initiate. When you share, the app creates a link or code that contains the anchor data itself (name, category, coordinates, altitude, optionally note and zone). That link is transmitted only through the app you choose (e.g. a messenger or mail) – never through our systems. We receive no copy and cannot read it.',
+            text: 'Sharing is an action you initiate. The unencrypted link or code contains anchor data (name, category, coordinates, altitude, creation time, optionally note and zone). Recipients and participating apps can read its entire contents. Opening the preview page retrieves it from its host.',
           },
           {
             type: 'ul',
             items: [
-              'The link carries the data in the fragment (the part after #). Browsers do not send the fragment to the web server hosting the preview page.',
-              'The preview page (…/a/#…) reads the code exclusively in your browser to display name, note and coordinates. There is no storage, no evaluation and no transfer to us; the page is blocked for search engines.',
+              'The generated link carries data in the fragment (after #), which browsers do not send in the HTTP request. If a code is instead placed in a URL query parameter, it can be sent to the hosting server and logged.',
+              'The preview page (…/a/#…) reads the code in your browser to display name, note and coordinates. The host may receive ordinary access data such as IP address. The page asks search engines not to index it; this does not restrict access.',
               'Keep in mind that the recipient and the operator of the messenger you use can see the content. Share anchors only with people you would trust with your location.',
+              'A Pro file may contain further anchor data, including trail and embedded media; native media files are omitted. It is unencrypted and cannot currently be imported into wAI.',
               'A received anchor is stored locally only after you confirm it (or open the link in the app) and can be deleted at any time.',
             ],
           },
@@ -479,7 +481,7 @@ export const privacy: LegalDocument = {
           {
             type: 'ul',
             items: [
-              'For locally stored app data you can exercise access, rectification and erasure directly in the app (data export and “Delete all data” in settings).',
+              'In the app you can edit and reset anchors and create a limited data export. Resetting does not remove native photo and audio files or external copies; complete deletion from the device and copies must be considered separately.',
               'For requests regarding support emails and licence data, contact hippie.highho@gmail.com.',
               'You have the right to lodge a complaint with a supervisory authority, in particular in the member state of your habitual residence, place of work or the place of the alleged infringement (Art. 77 GDPR).',
             ],

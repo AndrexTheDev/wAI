@@ -9,7 +9,7 @@ wAI ("Umgebungs-Gedächtnisanker" / environmental memory anchor) is an
 offline-first Android app by **AndrexTheDev** (`hippie.highho@gmail.com`) that
 helps people find a car, tent, vehicle or object again — in multi-storey car
 parks, at festivals, in the forest. One tap stores bearing, distance,
-altitude/floor, optional photo (with view direction), voice note, note and
+altitude/floor, optional reference photo (without a trusted view direction), voice note, note and
 category. Later it guides back multimodally: compass arrow, floor beam,
 breadcrumb trail, photo matching and proximity feedback. No account, no cloud,
 no analytics, no subscription.

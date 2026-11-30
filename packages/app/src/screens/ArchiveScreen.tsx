@@ -23,7 +23,8 @@ export function ArchiveScreen({
     [anchors],
   );
 
-  if (plan !== 'pro') {
+  // Existing user data stays accessible after a licence expires or is lost.
+  if (plan !== 'pro' && archivedAnchors.length === 0) {
     return (
       <>
         <div className="topbar" style={{ paddingTop: 8 }}>
@@ -55,6 +56,7 @@ export function ArchiveScreen({
         </div>
       </div>
 
+      {plan !== 'pro' && <p className="muted">{t('app.pro.archiveRecovery')}</p>}
       <div className="card">
         <div className="row row--between">
           <span className="card__title">
@@ -74,7 +76,6 @@ export function ArchiveScreen({
               <AnchorCard
                 anchor={anchor}
                 onOpen={() => onOpenAnchor(anchor)}
-                onFind={() => {}}
                 originLat={fix?.lat}
                 originLng={fix?.lng}
                 locale={locale}

@@ -10,6 +10,7 @@ import './testEnv';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { AppProvider } from '../store/AppStore';
+import { storage as appStorage } from '../store/storage';
 import { ToastProvider } from '../ui/Toast';
 import { AppShell } from '../screens/AppShell';
 import { en, de, createTranslator, resolvePath, LEGAL_NAV, loadLegalDocument, type Locale } from '@wai/shared';
@@ -247,7 +248,7 @@ for (const key of placeholderChecks) {
   if (!spotHtml.includes('carspot')) problems.push('car-spot card did not render');
   // Ohne brauchbare Distanz ist die Etage die große Zahl – und muss beschriftet sein.
   if (!spotHtml.includes('−3')) problems.push('car-spot card lost the level');
-  if (!spotHtml.includes('>Etage<')) problems.push('car-spot level is unlabelled');
+  if (!spotHtml.includes('>Etagen-Notiz<')) problems.push('car-spot level is unlabelled');
 
   // Mit plausibler Distanz zeigt die Kachel die Entfernung statt der Etage.
   const nearHtml = renderToString(
@@ -264,8 +265,7 @@ for (const key of placeholderChecks) {
   );
   if (!nearHtml.includes('240')) problems.push('car-spot card lost the distance');
 
-  // Ein Anker 1400 km entfernt: die Kachel darf keine Kilometer behaupten,
-  // sondern muss auf die Etage zurückfallen (Screenshot-Befund).
+  // Auch eine große gültige Entfernung bleibt eine Entfernung, keine Etage.
   const farHtml = renderToString(
     createElement(AppProvider, null, createElement(CarSpotCard, {
       anchor: {
@@ -273,12 +273,12 @@ for (const key of placeholderChecks) {
         source: 'demo', createdAt: Date.now(), updatedAt: Date.now(),
         photos: [], voices: [], favorite: false, archived: false, floorLabel: '−3',
       },
-      distanceMeters: null,
+      distanceMeters: 1_400_000,
       onFind: () => {},
       onTimer: () => {},
     })),
   );
-  if (!farHtml.includes('−3')) problems.push('far anchor: card lost the fallback level');
+  if (!farHtml.includes('1400') || !farHtml.includes('Luftlinie (ca.)')) problems.push('far anchor: distance is missing or unlabelled');
 
   /**
    * Die Karte muss ohne Netz einen Rahmen zeichnen: SVG, Maßstab, Attribution und
@@ -299,8 +299,17 @@ for (const key of placeholderChecks) {
   // Das Ziel ist ein Pin geworden („genau hier"), kein Punkt („irgendwo hier").
   if (!mapHtml.includes('map__target-pin')) problems.push('map: target pin missing');
   if (!mapHtml.includes('map__scale-bar')) problems.push('map: scale bar missing');
-  // ODbL verlangt die Namensnennung sichtbar, nicht im Impressum.
-  if (!/OpenStreetMap/.test(mapHtml)) problems.push('map: attribution missing');
+  // Attribution is shown after the index loads, never guessed during SSR.
+  if (/OpenStreetMap/.test(mapHtml)) problems.push('map: attribution guessed before pack load');
+  const mapWithoutPosition = renderToString(
+    createElement(AppProvider, null, createElement(MapView, {
+      position: null, target: { id: 'outside', name: 'Test', lat: 52.52, lng: 13.405, category: 'other' },
+    })),
+  );
+  if (mapWithoutPosition.includes('map__user-dot') || mapWithoutPosition.includes('map__accuracy')) problems.push('map: invented a user location');
+  if (!mapWithoutPosition.includes('map__target-pin')) problems.push('map: target disappeared without a location');
+  const mapWithoutEither = renderToString(createElement(AppProvider, null, createElement(MapView, { position: null, target: null })));
+  if (mapWithoutEither.includes('map__user-dot') || mapWithoutEither.includes('map__target-pin')) problems.push('map: invented a marker without input');
   if (!/Zum Auto|To the car/.test(spotHtml)) problems.push('car-spot card has no way to the compass');
 
   if (problems.length) {
@@ -446,6 +455,26 @@ for (const locale of ['de', 'en'] as Locale[]) {
     } else {
       console.log(`✔ ${locale} legal/${item.slug}  ${content.sections.length} sections, ${html.length} chars`);
     }
+  }
+}
+
+// Malformed persisted anchors must produce a visible warning, not crash or be
+// silently replaced. SSR checks markup only; interaction/restart needs a browser.
+for (const locale of ['de', 'en'] as Locale[]) {
+  const local = window.localStorage;
+  local.setItem('wai.v1.settings', JSON.stringify({ locale, onboardingDone: true }));
+  local.setItem('wai.v1.anchors', '[null]');
+  try {
+    const html = renderToString(createElement(AppProvider, null, createElement(ToastProvider, null, createElement(AppShell))));
+    const warning = createTranslator(locale)('app.errors.storage');
+    if (!decodeEntities(html).includes(warning) || !html.includes('role="alert"')) throw new Error('storage warning missing');
+    if (local.getItem('wai.v1.anchors') !== '[null]') throw new Error('original data overwritten');
+    console.log(`✔ ${locale} malformed storage warning and original data preserved (SSR)`);
+  } catch (error) {
+    failures++;
+    console.log(`✖ ${locale} storage warning: ${(error as Error).message}`);
+  } finally {
+    appStorage.remove('anchors');
   }
 }
 

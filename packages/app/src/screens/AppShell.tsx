@@ -4,6 +4,10 @@ import { useApp } from '../store/AppStore';
 import { anchorFromShareCode } from '../store/shareImport';
 import { useT } from '../i18n/useT';
 import { useToast } from '../ui/Toast';
+import { BackupExportButton } from '../ui/BackupExportButton';
+import { closeTopModal } from '../ui/modalStack';
+import { ConfirmDialog } from '../ui/Confirm';
+import { exportFilename } from '../platform/exportFilename';
 import { AnchorEditor } from './AnchorEditor';
 import { ArchiveScreen } from './ArchiveScreen';
 import { FindScreen } from './FindScreen';
@@ -28,7 +32,7 @@ import {
   Cross,
   Check,
 } from '../ui/icons';
-import { isNative, onParkingNotificationTap, vibrate } from '../platform/native';
+import { isNative, platformName, onParkingNotificationTap, saveExportFile, vibrate } from '../platform/native';
 
 type Tab = 'anchors' | 'find' | 'archive' | 'settings';
 
@@ -36,23 +40,36 @@ export function AppShell() {
   const { t, locale } = useT();
   const {
     ready,
+    resetEpoch,
     settings,
     plan,
+    licenseStatus,
     anchors,
     activeAnchors,
     fix,
     estimated,
     sensors,
     locationError,
+    storageProblem,
+    resetIncomplete,
+    storageConflict,
+    retryStorage,
+    recoverySnapshot,
     demo,
     setAnchor,
+    anchorCreationResults,
+    acknowledgeAnchorCreations,
     deleteAnchor,
     archiveAnchor,
     setLocale,
     updateSettings,
-    importAnchors,
+    importSharedAnchor,
   } = useApp();
   const toast = useToast();
+
+  useEffect(() => {
+    if (storageProblem) toast.show(t('app.errors.storageToast'), 'err');
+  }, [storageProblem, t, toast.show]);
 
   const [tab, setTab] = useState<Tab>('anchors');
   const [selected, setSelected] = useState<Anchor | null>(null);
@@ -60,11 +77,84 @@ export function AppShell() {
     anchor: null,
     mode: 'create',
   });
+  // Keep the open editor attached to live store data, not the snapshot from
+  // the moment it was opened (media can be added/removed while it is open).
+  const editingAnchor = editing.anchor ? anchors.find((item) => item.id === editing.anchor?.id) ?? null : null;
   const [proOpen, setProOpen] = useState(false);
   const [proReason, setProReason] = useState<string | undefined>();
   const [shareAnchor, setShareAnchor] = useState<Anchor | null>(null);
   const [timerAnchor, setTimerAnchor] = useState<Anchor | null>(null);
+  const currentTimerAnchor = timerAnchor ? anchors.find((item) => item.id === timerAnchor.id) ?? null : null;
   const [helpOpen, setHelpOpen] = useState(false);
+  const onboardingBackRef = useRef<(() => boolean) | null>(null);
+  const [backgroundConfirmation, setBackgroundConfirmation] = useState(false);
+  const previousResetEpoch = useRef(resetEpoch);
+  useEffect(() => {
+    if (previousResetEpoch.current === resetEpoch) return;
+    previousResetEpoch.current = resetEpoch;
+    // Do not retain a deleted destination or hidden modal across onboarding.
+    setTab('anchors');
+    setSelected(null);
+    setEditing({ anchor: null, mode: 'create' });
+    setShareAnchor(null);
+    setTimerAnchor(null);
+    setProOpen(false);
+    setProReason(undefined);
+    setHelpOpen(false);
+    setBackgroundConfirmation(false);
+  }, [resetEpoch]);
+  const pendingBackground = useRef<(() => void) | null>(null);
+  const handleAndroidBack = useRef<(minimize: () => void) => void>(() => {});
+  handleAndroidBack.current = (minimize) => {
+    if (closeTopModal()) return;
+    if (!ready) return;
+    if (!settings.onboardingDone && onboardingBackRef.current?.()) return;
+    if (settings.onboardingDone && tab !== 'anchors') {
+      setSelected(null);
+      setTab('anchors');
+      return;
+    }
+    // A backgrounded process can still be killed. Give volatile changes a
+    // chance to be exported before leaving, without forcing an exit.
+    if (storageProblem || resetIncomplete) {
+      pendingBackground.current = minimize;
+      setBackgroundConfirmation(true);
+    } else minimize();
+  };
+  const backFailure = useRef((registration: boolean) => {});
+  backFailure.current = (registration) => toast.show(t(registration ? 'app.errors.backListenerUnavailable' : 'app.errors.backUnavailable'), 'err');
+
+  // Capacitor disables its default Back behaviour when a listener is present.
+  // Keep one live listener and use refs for current UI state; StrictMode cleanup
+  // also removes a listener whose registration completes late.
+  useEffect(() => {
+    if (!isNative || platformName !== 'android') return;
+    let disposed = false;
+    let remove: (() => void) | undefined;
+    let minimizing = false;
+    void (async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        if (disposed) return;
+        const minimize = () => {
+          if (minimizing || disposed) return;
+          minimizing = true;
+          void App.minimizeApp().catch(() => {
+            if (!disposed) backFailure.current(false);
+          }).finally(() => { minimizing = false; });
+        };
+        const listener = await App.addListener('backButton', () => {
+          if (!disposed) handleAndroidBack.current(minimize);
+        });
+        const dispose = () => { void listener.remove().catch(() => {}); };
+        if (disposed) { dispose(); return; }
+        remove = dispose;
+      } catch {
+        if (!disposed) backFailure.current(true);
+      }
+    })();
+    return () => { disposed = true; remove?.(); };
+  }, []);
 
   useEffect(() => {
     setSelected((current) => {
@@ -73,77 +163,114 @@ export function AppShell() {
     });
   }, [activeAnchors]);
 
-  /**
-   * Receives anchors from share links and deep links.
-   *
-   * Three entry points, all funnelled through the same parser and sanitiser as
-   * the manual import in the share sheet:
-   *   - https://<site>/a/#<code>     (App Link / web preview → "In der App öffnen")
-   *   - wai://anchor/<code>          (explicit hand-off from the browser)
-   *   - anything pasted into the import field
-   * The code is stripped from the address bar afterwards, so a reload cannot
-   * import the same anchor twice.
-   */
+  /** Receive URL shares once, even under StrictMode or native launch/event duplication. */
+  const lastIncoming = useRef<{ code: string; at: number } | null>(null);
   const handleIncomingShare = useCallback(
     (raw: string) => {
-      const anchor = anchorFromShareCode(raw);
-      if (!anchor) {
+      const code = extractShareCode(raw);
+      const anchor = code ? anchorFromShareCode(code) : null;
+      if (!anchor || !code) {
         toast.show(t('app.share.invalid'), 'err');
         return;
       }
-      importAnchors([anchor]);
+      const now = Date.now();
+      if (lastIncoming.current?.code === code && now - lastIncoming.current.at >= 0 && now - lastIncoming.current.at < 2000) return;
+      if (!importSharedAnchor(anchor)) {
+        toast.show(t('app.share.idUnavailable'), 'err');
+        return;
+      }
+      lastIncoming.current = { code, at: now };
       toast.show(t('app.share.imported'), 'ok');
       setTab('anchors');
-      if (window.location.hash.includes('WAIX1.')) {
-        window.history.replaceState(null, '', window.location.pathname);
-      }
+      // Consume only this share, preserving other query parameters and fragments.
+      // A fragment never reaches the server; query shares are accepted for
+      // compatibility but may already have been sent to the hosting server.
+      try {
+        const url = new URL(window.location.href);
+        if (extractShareCode(url.hash) === code) url.hash = '';
+        if (extractShareCode(url.search) === code) url.searchParams.delete('code');
+        window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      } catch { /* intake is still guarded against immediate duplicate events */ }
     },
-    [importAnchors, t, toast],
+    [importSharedAnchor, t, toast],
   );
+  // Subscription effects are not recreated on sensor/store renders; callbacks
+  // still see the current store and locale without repeatedly reading launch URL.
+  const handleIncomingShareRef = useRef(handleIncomingShare);
+  handleIncomingShareRef.current = handleIncomingShare;
 
   useEffect(() => {
     if (!ready) return;
-    const incoming = extractShareCode(window.location.hash) ?? extractShareCode(window.location.search);
-    if (incoming) handleIncomingShare(incoming);
-  }, [ready, handleIncomingShare]);
+    const read = () => {
+      const incoming = extractShareCode(window.location.hash) ?? extractShareCode(window.location.search);
+      if (incoming) handleIncomingShareRef.current(incoming);
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    window.addEventListener('popstate', read);
+    return () => { window.removeEventListener('hashchange', read); window.removeEventListener('popstate', read); };
+  }, [ready]);
 
-  /* A tapped parking reminder opens the anchor it belongs to. */
+  /* Subscribe once per lifecycle; event handlers must use current anchors. */
+  const notificationAnchors = useRef(anchors);
+  notificationAnchors.current = anchors;
   useEffect(() => {
     if (!isNative || !ready) return;
+    let disposed = false;
     let remove: (() => void) | undefined;
     void onParkingNotificationTap((anchorId) => {
-      const anchor = anchors.find((item) => item.id === anchorId);
+      if (disposed) return;
+      const anchor = notificationAnchors.current.find((item) => item.id === anchorId);
       if (!anchor) return;
-      // The timer notification is about *time*, so show the timer first, then
-      // let the user continue to the compass with one tap.
       setTimerAnchor(anchor);
-      setSelected(anchor);
-      setTab('find');
+      // An archived anchor remains available for stopping its timer, but must
+      // not silently become a guidance destination or switch to another one.
+      if (!anchor.archived) {
+        setSelected(anchor);
+        setTab('find');
+      }
       void vibrate('tap');
     }).then((dispose) => {
-      remove = dispose;
+      if (disposed) dispose();
+      else remove = dispose;
     });
-    return () => remove?.();
-  }, [ready, anchors]);
+    return () => { disposed = true; remove?.(); };
+  }, [ready]);
 
   useEffect(() => {
-    if (!isNative) return;
+    if (!isNative || !ready) return;
+    let disposed = false;
     let remove: (() => void) | undefined;
+    let launchPending = true;
+    const eventsBeforeLaunch = new Set<string>();
     void (async () => {
       try {
         const { App } = await import('@capacitor/app');
-        const listener = await App.addListener('appUrlOpen', (event) => handleIncomingShare(event.url));
-        remove = () => void listener.remove();
-        // Cold start: the intent that started the app is not always re-emitted as
-        // an event, so read it once explicitly.
+        if (disposed) return;
+        const listener = await App.addListener('appUrlOpen', (event) => {
+          if (disposed) return;
+          const code = extractShareCode(event.url);
+          if (launchPending && code && eventsBeforeLaunch.size < 32) eventsBeforeLaunch.add(code);
+          handleIncomingShareRef.current(event.url);
+        });
+        const dispose = () => { void listener.remove().catch(() => {}); };
+        if (disposed) { dispose(); return; }
+        remove = dispose;
         const launch = await App.getLaunchUrl();
-        if (launch?.url) handleIncomingShare(launch.url);
+        launchPending = false;
+        const launchCode = launch?.url ? extractShareCode(launch.url) : null;
+        if (!disposed && launch?.url && (!launchCode || !eventsBeforeLaunch.has(launchCode))) {
+          handleIncomingShareRef.current(launch.url);
+        }
+        eventsBeforeLaunch.clear();
       } catch {
+        launchPending = false;
+        eventsBeforeLaunch.clear();
         /* the plugin is absent in a plain web build — links then stay in the browser */
       }
     })();
-    return () => remove?.();
-  }, [handleIncomingShare]);
+    return () => { disposed = true; remove?.(); };
+  }, [ready]);
 
   /**
    * Jeder Tab ist ein eigener Bildschirm mit eigenem Scrollstand. Vorher behielt
@@ -161,6 +288,41 @@ export function AppShell() {
     setProOpen(true);
   };
 
+  const pendingCreations = useRef<Array<{ requestId: number; anchorId: string; resetEpoch: number }>>([]);
+  useEffect(() => {
+    const completed = pendingCreations.current.filter(({ requestId }) => anchorCreationResults[requestId] !== undefined);
+    if (!completed.length) return;
+    const ids = new Set(completed.map(({ requestId }) => requestId));
+    // Clear before effects or callbacks so StrictMode cannot process a result twice.
+    pendingCreations.current = pendingCreations.current.filter(({ requestId }) => !ids.has(requestId));
+    acknowledgeAnchorCreations([...ids]);
+    for (const pending of completed) {
+      // A reset wins over an older request, including its toast and editor.
+      if (pending.resetEpoch !== resetEpoch) continue;
+      const created = anchorCreationResults[pending.requestId]
+        ? anchors.find((anchor) => anchor.id === pending.anchorId)
+        : undefined;
+      if (!created) {
+        toast.show(t('app.home.creationRejected'), 'warn');
+        continue;
+      }
+      if (tab === 'anchors' && settings.onboardingDone) setEditing({ anchor: created, mode: 'create' });
+      void vibrate('strong');
+      toast.show(t('app.home.saved'), 'ok', {
+        label: t('app.home.undo'),
+        onClick: () => {
+          const result = deleteAnchor(created.id);
+          if (result !== 'deleted') {
+            if (result === 'parking') toast.show(t('app.timer.undoBlocked'), 'warn');
+            return;
+          }
+          setEditing((current) => (current.anchor?.id === created.id ? { anchor: null, mode: 'create' } : current));
+          void vibrate('tap');
+        },
+      });
+    }
+  }, [anchorCreationResults, acknowledgeAnchorCreations, anchors, resetEpoch, tab, settings.onboardingDone, deleteAnchor, t, toast]);
+
   const createAnchorNow = () => {
     /**
      * Ohne Position lässt sich kein Anker setzen – aber der Knopf darf nicht
@@ -174,27 +336,19 @@ export function AppShell() {
       return;
     }
     const result = setAnchor({ fix });
-    if (!result.ok || !result.anchor) {
+    if (!result.ok || !result.anchor || result.requestId === undefined) {
+      if (result.reason === 'no-fix') {
+        toast.show(t('app.permissions.noFixToFind'), 'warn');
+        return;
+      }
+      if (result.reason === 'id-unavailable') {
+        toast.show(t('app.home.idUnavailable'), 'warn');
+        return;
+      }
       openPro(t('app.home.limitBody', { limit: 3 }));
       return;
     }
-    void vibrate('strong');
-    setEditing({ anchor: result.anchor, mode: 'create' });
-    /**
-     * „Rückgängig" hatte einen leeren Handler: der Knopf war da, sah bedienbar
-     * aus und tat nichts. Jetzt nimmt er den gerade angelegten Anker wieder
-     * heraus – der einzige Fall, in dem das gefahrlos ist, weil der Anker
-     * Sekunden alt ist und noch nichts daran hängt.
-     */
-    const created = result.anchor;
-    toast.show(t('app.home.saved'), 'ok', {
-      label: t('app.home.undo'),
-      onClick: () => {
-        deleteAnchor(created.id);
-        setEditing((current) => (current.anchor?.id === created.id ? { anchor: null, mode: 'create' } : current));
-        void vibrate('tap');
-      },
-    });
+    pendingCreations.current.push({ requestId: result.requestId, anchorId: result.anchor.id, resetEpoch });
   };
 
   const startFind = (anchor: Anchor) => {
@@ -222,12 +376,67 @@ export function AppShell() {
     );
   }
 
+  const storageWarning = storageProblem || resetIncomplete ? (
+    <div className="banner banner--warn storage-warning">
+      <Info size={16} />
+      <div className="banner__body">
+        <span role="alert">{storageProblem && t('app.errors.storage')}{storageConflict && <> {t('app.errors.storageConflict')}</>}{resetIncomplete && <> {t('app.settings.resetIncomplete')}</>}</span>
+        <button type="button" className="btn btn--xs" onClick={retryStorage}>{t('app.errors.storageRetry')}</button>
+        <BackupExportButton className="btn btn--xs" label={t('app.errors.storageExportSession')} />
+        <details>
+          <summary>{t(storageConflict ? 'app.errors.recoveryConflictOptions' : 'app.errors.recoveryOptions')}</summary>
+          <p>{t(storageConflict ? 'app.errors.recoveryConflictNote' : 'app.errors.recoveryNote')}</p>
+          <button type="button" className="btn btn--xs" onClick={async () => {
+            const snapshot = recoverySnapshot();
+            if (!snapshot.entries.length) {
+              toast.show(t('app.errors.recoveryNone'), 'warn');
+              return;
+            }
+            const contents = JSON.stringify({
+              format: 'wAI-raw-recovery', version: 1, exportedAt: new Date().toISOString(), ...snapshot,
+            }, null, 2);
+            const path = await saveExportFile(exportFilename('wai-recovery'), contents);
+            const message = path
+              ? snapshot.unavailable ? t('app.errors.recoveryPartial', { path }) : t('app.errors.recoverySaved', { path })
+              : t('app.errors.generic');
+            toast.show(message, path ? 'warn' : 'err');
+          }}>{t('app.errors.recoveryExport')}</button>
+        </details>
+      </div>
+    </div>
+  ) : null;
+
+  const backgroundDialog = (
+    <ConfirmDialog
+      open={backgroundConfirmation}
+      title={t('app.errors.backUnsavedTitle')}
+      body={t('app.errors.backUnsavedBody')}
+      cancelLabel={t('common.ctaCancel')}
+      confirmLabel={t('app.errors.backBackground')}
+      onCancel={() => { pendingBackground.current = null; setBackgroundConfirmation(false); }}
+      onConfirm={() => {
+        const minimize = pendingBackground.current;
+        pendingBackground.current = null;
+        setBackgroundConfirmation(false);
+        minimize?.();
+      }}
+    />
+  );
+
   if (!settings.onboardingDone) {
-    return <Onboarding onDone={() => updateSettings({ onboardingDone: true })} />;
+    return storageProblem || resetIncomplete ? (
+      <div className="onboarding-with-warning">
+        {storageWarning}
+        <div className="onboarding-with-warning__content"><Onboarding backRef={onboardingBackRef} onDone={() => updateSettings({ onboardingDone: true })} /></div>
+        {backgroundDialog}
+      </div>
+    ) : <><Onboarding backRef={onboardingBackRef} onDone={() => updateSettings({ onboardingDone: true })} />{backgroundDialog}</>;
   }
 
   return (
-    <div className={`app ${tab === 'find' && selected ? 'app--full' : ''}`}>
+    <div className={`app ${tab === 'find' && selected ? 'app--full' : ''} ${storageProblem || resetIncomplete ? 'app--storage-warning' : ''}`}>
+      {storageWarning}
+      {backgroundDialog}
       {/* Header (hidden on the find tab, which brings its own) */}
       {tab !== 'find' && (
         <header className="topbar">
@@ -293,6 +502,15 @@ export function AppShell() {
       )}
 
       <main className="app__body" ref={bodyRef}>
+        {tab === 'anchors' && licenseStatus !== 'free' && licenseStatus !== 'active' && (
+          <div className="banner banner--warn" role="status">
+            <Info size={16} />
+            <div className="banner__body">
+              <span>{t('app.pro.savedLicenseNotice')}</span>
+              <button type="button" className="btn btn--xs" onClick={() => setTab('settings')}>{t('app.pro.savedLicenseDetails')}</button>
+            </div>
+          </div>
+        )}
         {tab === 'anchors' && (
           <HomeScreen
             onOpenAnchor={(anchor) => setEditing({ anchor, mode: 'edit' })}
@@ -379,9 +597,9 @@ export function AppShell() {
       </nav>
 
       <AnchorEditor
-        anchor={editing.anchor}
+        anchor={editingAnchor}
         mode={editing.mode}
-        open={Boolean(editing.anchor)}
+        open={Boolean(editingAnchor)}
         onClose={() => setEditing({ anchor: null, mode: 'edit' })}
         onUpgrade={openPro}
         onShare={(anchor) => {
@@ -404,8 +622,8 @@ export function AppShell() {
       />
 
       <ParkingTimerSheet
-        anchor={timerAnchor}
-        open={Boolean(timerAnchor)}
+        anchor={currentTimerAnchor}
+        open={Boolean(currentTimerAnchor)}
         onClose={() => setTimerAnchor(null)}
         onUpgrade={openPro}
       />

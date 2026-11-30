@@ -26,7 +26,9 @@ import process from 'node:process';
 import * as ed from '@noble/ed25519';
 import { sha512 } from '@noble/hashes/sha2.js';
 import { ISSUER_PUBLIC_KEY } from '../packages/shared/src/license-key.ts';
+import { MAX_LICENSE_TOKEN_CHARS, verifyLicense } from '../packages/shared/src/license.ts';
 import { validateIssuer, validateIssuerPair } from './release-safety.mjs';
+import { validateIssuedPayload } from './license-issue-policy.mjs';
 
 ed.hashes.sha512 = sha512;
 
@@ -50,25 +52,6 @@ const b64url = (bytes) => {
     if (rem > 1) out += B64[(n >> 6) & 63];
   }
   return out;
-};
-const b64urlDecode = (input) => {
-  const clean = input.replace(/=+$/, '');
-  const lookup = new Int16Array(128).fill(-1);
-  for (let i = 0; i < B64.length; i++) lookup[B64.charCodeAt(i)] = i;
-  const out = [];
-  let buffer = 0;
-  let bits = 0;
-  for (const ch of clean) {
-    const v = lookup[ch.charCodeAt(0)];
-    if (v < 0) throw new Error('invalid base64url');
-    buffer = (buffer << 6) | v;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out.push((buffer >> bits) & 0xff);
-    }
-  }
-  return Uint8Array.from(out);
 };
 const hex = (bytes) => Buffer.from(bytes).toString('hex');
 const unhex = (str) => Uint8Array.from(Buffer.from(str.replace(/^0x/, ''), 'hex'));
@@ -170,18 +153,27 @@ function makeId() {
 
 async function issue() {
   const flags = parseFlags(process.argv.slice(3));
-  const privateKey = await loadPrivateKey();
+  for (const key of ['id', 'sub', 'via', 'days', 'seats', 'plan']) {
+    if (flags[key] === true) throw new Error(`Cannot issue licence: --${key} needs a value.`);
+  }
+  if (flags.plan && !['pro', 'plus'].includes(flags.plan)) throw new Error('Cannot issue licence: unknown plan.');
+  const issuedAt = Math.floor(Date.now() / 1000);
   const payload = {
     p: 'wai',
     plan: flags.plan === 'plus' ? 'pro-plus' : 'pro',
     id: typeof flags.id === 'string' ? flags.id : makeId(),
-    iat: Math.floor(Date.now() / 1000),
+    iat: issuedAt,
     sub: typeof flags.sub === 'string' ? flags.sub : undefined,
     via: typeof flags.via === 'string' ? flags.via : 'manual',
     seats: flags.seats ? Number(flags.seats) : 1,
-    exp: flags.days ? Math.floor(Date.now() / 1000) + Number(flags.days) * 86400 : undefined,
+    exp: flags.days ? Math.floor(issuedAt + Number(flags.days) * 86400) : undefined,
   };
+  const problem = validateIssuedPayload(payload);
+  if (problem) throw new Error(`Cannot issue licence: ${problem}`);
   const body = b64url(utf8(canonicalJson(payload)));
+  // A WAI1 prefix, separator and 64-byte Ed25519 signature add 92 characters.
+  if (body.length + 92 > MAX_LICENSE_TOKEN_CHARS) throw new Error('Cannot issue licence: token is too long.');
+  const privateKey = await loadPrivateKey();
   const signature = await ed.signAsync(utf8(body), privateKey);
   const token = `WAI1.${body}.${b64url(signature)}`;
   console.log(`\nLicence: ${payload.id}`);
@@ -207,39 +199,16 @@ async function verify() {
     console.error('Usage: node tools/license-cli.mjs verify WAI1.…');
     process.exit(1);
   }
-  const record = JSON.parse(await readFile(PUBLIC_KEY_FILE, 'utf8').catch(() => '{}'));
-  const publicKey = process.env.WAI_ISSUER_KEY || record.publicKeyHex;
-  if (!publicKey) {
-    const fallback = await readFile(path.join(ROOT, 'packages/shared/src/license.ts'), 'utf8');
-    const match = fallback.match(/DEFAULT_ISSUER_PUBLIC_KEY\s*=\s*\n?\s*'([0-9a-fA-F]+)'/);
-    if (!match) {
-      console.error('✖ No public key available.');
-      process.exit(1);
-    }
-    return verifyWith(token, match[1]);
+  const record = process.env.WAI_ISSUER_KEY ? {} : JSON.parse(await readFile(PUBLIC_KEY_FILE, 'utf8').catch(() => '{}'));
+  const publicKey = process.env.WAI_ISSUER_KEY || record.publicKeyHex || ISSUER_PUBLIC_KEY;
+  const result = await verifyLicense(token, publicKey);
+  if (!result.ok) {
+    console.error(`✖ Licence verification failed: ${result.reason ?? 'malformed'}.`);
+    process.exitCode = result.reason === 'expired' ? 3 : 2;
+    return;
   }
-  return verifyWith(token, publicKey);
-}
-
-async function verifyWith(token, publicKeyHex) {
-  const parts = token.trim().split('.');
-  if (parts.length !== 3 || parts[0] !== 'WAI1') {
-    console.error('✖ Malformed token.');
-    process.exit(2);
-  }
-  const [, body, sig] = parts;
-  const ok = await ed.verifyAsync(b64urlDecode(sig), utf8(body), unhex(publicKeyHex));
-  const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(body)));
-  if (!ok) {
-    console.error('✖ Signature invalid.');
-    process.exit(2);
-  }
-  console.log('✔ Signature valid');
-  console.log(payload);
-  if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) {
-    console.error('✖ Licence expired.');
-    process.exit(3);
-  }
+  console.log('✔ Licence verified');
+  console.log(result.payload);
 }
 
 async function mail() {
@@ -261,8 +230,8 @@ Dein Lizenzschlüssel (bitte vollständig kopieren):
 So aktivierst du Pro:
 1. Öffne wAI auf deinem Android-Gerät.
 2. Tippe auf "Pro" und dann auf "Lizenz aktivieren".
-3. Füge den Schlüssel ein oder scanne den QR-Code aus der zweiten E-Mail.
-4. Die Prüfung läuft komplett offline – danach ist Pro dauerhaft aktiv.
+3. Füge den Schlüssel ein. Einen QR-Code kannst du extern scannen und den Text einfügen.
+4. Die Prüfung läuft offline auf dem Gerät.
 
 Bei Fragen antworte einfach auf diese E-Mail.
 
@@ -286,8 +255,8 @@ Your licence key (please copy it completely):
 How to activate Pro:
 1. Open wAI on your Android device.
 2. Tap "Pro" and then "Activate licence".
-3. Paste the key or scan the QR code from the second email.
-4. Verification runs fully offline – Pro is then permanently active.
+3. Paste the key. You can scan a QR code externally and paste the text.
+4. Verification runs offline on the device.
 
 Just reply to this email if you have any questions.
 

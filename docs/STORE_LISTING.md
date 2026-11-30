@@ -1,6 +1,6 @@
 # wAI — Store Listing Kit (DE / EN)
 
-Ready-to-paste texts for Google Play, direct-APK pages and third-party stores.
+**Historischer Entwurf – nicht zur Veröffentlichung verwenden.** Aktuelle Texte stehen in `store/listing.json`; Rechts- und Geräteprüfung bleiben offen.
 Characters are counted the way the Play Console counts them.
 
 ---
@@ -52,7 +52,7 @@ ZURÜCKFINDEN, WENN ES DARAUF ANKOMMT
 • Kompass-Pfeil mit Entfernung – zeigt, wohin du gehen musst
 • Höhen- und Etagen-Lotse – „ca. 3 Etagen über dir“
 • Brotkrumen-Spur – der Weg zurück als Karte deiner eigenen Punkte
-• Foto-Abgleich mit Blickrichtung – du erkennst die Säule wieder, nicht nur die Koordinaten
+• Referenzfoto zum visuellen Abgleich – die Aufnahmerichtung ist nicht verlässlich bekannt
 • Näher-dran-Feedback – Vibration und Ton werden schneller, je näher du kommst
 • Nachtmodus mit rotverschobenem Licht und Taschenlampe für dunkle Parkhäuser
 
@@ -122,7 +122,7 @@ FINDING YOUR WAY BACK WHEN IT MATTERS
 • Compass arrow with distance — tells you which way to walk
 • Altitude and floor beam — "about 3 floors above you"
 • Breadcrumb trail — the way back as a map of your own points
-• Photo matching with view direction — you recognise the pillar, not just coordinates
+• Reference photo for visual comparison — the photo direction is not reliably known
 • Proximity feedback — vibration and tone speed up as you get closer
 • Night mode with red-shifted light plus torch for dark car parks
 

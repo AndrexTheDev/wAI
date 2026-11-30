@@ -8,13 +8,14 @@
  */
 import { FREE_LIMITS, PRO_FEATURES } from './product';
 import {
-  bearingDeg,
+  bearingDegOrNull,
   distanceMeters,
+  destinationPoint,
+  EARTH_RADIUS_M,
   elevationHint,
   guidanceText,
   normalizeDeg,
   relativeBearing,
-  simplifyTrail,
   type ElevationHint,
   type LatLng,
 } from './geo';
@@ -59,10 +60,10 @@ export const newId = (): string => {
   return `a_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 };
 
-export function createAnchor({ fix, ...rest }: CreateAnchorInput): Anchor {
+export function createAnchor({ fix, ...rest }: CreateAnchorInput, id = newId()): Anchor {
   const now = Date.now();
   return {
-    id: newId(),
+    id,
     name: rest.name?.trim() || '',
     category: rest.category ?? 'other',
     lat: fix.lat,
@@ -191,32 +192,33 @@ export function queryAnchors(
 
 export interface Guidance {
   distance: number;
-  bearing: number;
-  relative: number;
+  bearing: number | null;
+  relative: number | null;
   elevation: ElevationHint;
-  text: string;
+  text: string | null;
   /** 0 = far away, 1 = at the target. Used for proximity feedback intensity. */
   closeness: number;
   arrived: boolean;
 }
 
 /**
- * Compute everything the guidance screen needs in one pass.
- * `radius` scales the proximity ramp (GPS accuracy aware).
+ * Geometric guidance only: callers must apply their own position uncertainty
+ * policy before displaying a direction or using distance for feedback.
+ * The raw `arrived` value is not evidence of real-world proximity.
  */
 export function guidanceFor(
   origin: LatLng,
   anchor: Anchor,
-  heading: number,
+  heading: number | null,
   locale: 'de' | 'en',
   currentAltitude?: number,
   arrivedRadius = 8,
 ): Guidance {
   const distance = distanceMeters(origin, anchor);
-  const bearing = bearingDeg(origin, anchor);
-  const relative = relativeBearing(heading, bearing);
+  const bearing = bearingDegOrNull(origin, anchor);
+  const relative = bearing !== null && heading != null && Number.isFinite(heading) ? relativeBearing(heading, bearing) : null;
   const elevation = elevationHint(anchor.altitude, currentAltitude);
-  const text = guidanceText(distance, relative, elevation, locale);
+  const text = relative == null ? null : guidanceText(distance, relative, elevation, locale);
   const ramp = 120;
   const closeness = Math.max(0, Math.min(1, 1 - distance / ramp));
   return {
@@ -249,29 +251,41 @@ export function proximityInterval(tier: ProximityTier): number {
   return [1400, 900, 550, 300, 140][tier] ?? 1400;
 }
 
-/**
- * Append a new GPS sample to a trail. Points closer than `minDistance` are
- * skipped to avoid noise, and the trail is simplified when it gets long.
- */
+/** Preserve explicit recording gaps when measuring, rendering or simplifying. */
+export function splitTrail<T extends { breakBefore?: boolean }>(trail: readonly T[]): T[][] {
+  const segments: T[][] = [];
+  for (const point of trail) {
+    if (!segments.length || point.breakBefore) segments.push([]);
+    segments[segments.length - 1].push(point);
+  }
+  return segments;
+}
+
+/** Per-anchor recording cap; existing/imported data is never reduced to it. */
+export const TRAIL_RECORDING_LIMIT = 500;
+
+/** Append a GPS sample without silently changing or deleting existing points. */
 export function appendTrailPoint(
   trail: readonly PastePoint[] | undefined,
   point: PastePoint,
   minDistance = 3,
-  maxPoints = 500,
+  maxPoints = TRAIL_RECORDING_LIMIT,
 ): PastePoint[] {
   const list = trail ? [...trail] : [];
   const last = list[list.length - 1];
-  if (last && distanceMeters(last, point) < minDistance) return list;
+  if (last && !point.breakBefore && distanceMeters(last, point) < minDistance) return list;
+  if (list.length >= maxPoints) return list;
   list.push(point);
-  if (list.length <= maxPoints) return list;
-  return simplifyTrail(list, 2).slice(-maxPoints);
+  return list;
 }
 
-/** Total length of a trail in metres. */
+/** Sum of straight-line distances within recorded segments, not actual path length. */
 export function trailDistance(trail: readonly PastePoint[] | undefined): number {
   if (!trail || trail.length < 2) return 0;
   let total = 0;
-  for (let i = 1; i < trail.length; i++) total += distanceMeters(trail[i - 1], trail[i]);
+  for (let i = 1; i < trail.length; i++) {
+    if (!trail[i].breakBefore) total += distanceMeters(trail[i - 1], trail[i]);
+  }
   return total;
 }
 
@@ -300,12 +314,11 @@ export class DeadReckoner {
 
   /** Feed a detected step. Returns the new estimated position. */
   step(count = 1): LatLng {
-    const metersPerDegLat = 111132.92;
-    const metersPerDegLng = 111320 * Math.cos((this.lat * Math.PI) / 180);
     const distance = this.stepLength * count;
-    const rad = (this.heading * Math.PI) / 180;
-    this.lat += (Math.cos(rad) * distance) / metersPerDegLat;
-    this.lng += (Math.sin(rad) * distance) / metersPerDegLng;
+    const next = stepDestination(this.position(), this.heading, distance);
+    if (!next) return this.position();
+    this.lat = next.lat;
+    this.lng = next.lng;
     this.traveled += distance;
     this.steps += count;
     return this.position();
@@ -336,8 +349,16 @@ export class DeadReckoner {
 export function parkingStatus(anchor: Anchor, now = Date.now()) {
   const startedAt = anchor.parking?.startedAt ?? anchor.createdAt;
   const elapsed = Math.max(0, now - startedAt);
-  const limitMs = anchor.parking?.limitMinutes ? anchor.parking.limitMinutes * 60000 : undefined;
-  const remaining = limitMs === undefined ? undefined : limitMs - elapsed;
+  const deadline = anchor.parking?.remindAt;
+  const limit = anchor.parking?.limitMinutes;
+  // New timers use an absolute deadline. Older records without one retain the
+  // legacy start+limit calculation; never display a non-finite remainder.
+  const calculated = typeof deadline === 'number' && Number.isFinite(deadline)
+    ? deadline - now
+    : typeof limit === 'number' && Number.isFinite(limit) && limit > 0
+      ? startedAt + limit * 60000 - now
+      : undefined;
+  const remaining = calculated !== undefined && Number.isFinite(calculated) ? calculated : undefined;
   return {
     elapsed,
     remaining,
@@ -346,24 +367,16 @@ export function parkingStatus(anchor: Anchor, now = Date.now()) {
   };
 }
 
-/**
- * Welche Erinnerung ist inzwischen vorbei, ohne dass die App es mitbekommen hat?
- *
- * Der Zustand `fired` existierte im Typ, wurde aber nie gesetzt — eine
- * Behauptung ohne Deckung. Wird die App nach dem Ablauf geöffnet, holen wir das
- * hier ehrlich nach: die Erinnerung *ist* rausgegangen (das System hat sie
- * gestellt), also darf die App nicht weiter „geplant“ behaupten.
- */
+/** After a deadline we no longer treat a historic request as pending. This
+ * time-based transition does not prove that the OS ever delivered it. */
 export function reminderTransition(
   anchor: Anchor,
   now = Date.now(),
 ): { state: ParkingReminderState; notify: boolean } | null {
   const parking = anchor.parking;
   if (!parking || parking.reminderState !== 'scheduled' || !parking.remindAt) return null;
-  // Zehn Minuten Karenz: kurz nach dem Termin nicht sofort als „verschickt“ werten,
-  // damit ein Tipp auf die Benachrichtigung den Zustand nicht überholt.
-  if (now < parking.remindAt + 10 * 60000) return null;
-  return { state: 'fired', notify: false };
+  if (!Number.isFinite(parking.remindAt) || !Number.isFinite(now) || now < parking.remindAt + 10 * 60000) return null;
+  return { state: 'idle', notify: false };
 }
 
 /** Clamp a coordinate pair to valid ranges, returning null if unusable. */
@@ -374,11 +387,14 @@ export function validLatLng(lat: unknown, lng: unknown): LatLng | null {
   return { lat, lng };
 }
 
-/** Merge imported anchors, de-duplicating by content hash, newest first. */
+/** Share deduplication must not discard distinct notes at the same location. */
 export function mergeImported(existing: readonly Anchor[], incoming: readonly Anchor[]): Anchor[] {
-  const seen = new Set(existing.map((a) => `${a.lat.toFixed(5)}|${a.lng.toFixed(5)}|${a.createdAt}`));
+  const shareKey = (a: Anchor) => JSON.stringify([
+    a.lat, a.lng, a.createdAt, a.name, a.category, a.altitude ?? null, a.note ?? '', a.zone ?? '',
+  ]);
+  const seen = new Set(existing.map(shareKey));
   const additions = incoming.filter((a) => {
-    const key = `${a.lat.toFixed(5)}|${a.lng.toFixed(5)}|${a.createdAt}`;
+    const key = shareKey(a);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -390,10 +406,10 @@ export function mergeImported(existing: readonly Anchor[], incoming: readonly An
  * Step-based dead reckoning for the case this app exists for: you walk into a
  * car park, GPS dies, and you still want a direction.
  *
- * Deliberately not a simulation: it only engages once a *real* fix is older than
- * `staleAfterMs`, it counts actual detected steps (0.7 m each), and it reports a
- * growing uncertainty. The UI must label the result as an estimate — pretending
- * to precision underground is exactly what the marketing promises not to do.
+ * It accumulates detected steps (assumed 0.72 m each) since the last real fix,
+ * but is only presented as a position once that fix is older than `staleAfterMs`.
+ * Steps can be missed or misdetected, and the heading may be wrong. The internal
+ * accuracy heuristic is not a measured error bound and must not be presented as one.
  */
 export interface WalkerState {
   /** Estimated position while GPS is silent. */
@@ -402,12 +418,25 @@ export interface WalkerState {
   /** Metres walked since the last real fix. */
   traveled: number;
   steps: number;
-  /** Estimated uncertainty of the current position, in metres. */
+  /** Internal distance-based heuristic, not a measured uncertainty radius. */
   accuracy: number;
   /** True while the estimate is in charge (fix stale). */
   estimating: boolean;
   /** Timestamp of the last real fix used. */
   basedOn: number;
+}
+
+// A compass bearing at a pole is not a stable direction. Do not extrapolate
+// within 20 m of either pole, or when this displacement could enter that zone.
+// This conservative geometric cutoff is not a sensor-accuracy guarantee.
+const POLAR_EXCLUSION_M = 20;
+function stepDestination(origin: LatLng, heading: number, meters: number): LatLng | null {
+  if (!Number.isFinite(origin.lat) || Math.abs(origin.lat) > 90 ||
+      !Number.isFinite(origin.lng) || Math.abs(origin.lng) > 180 ||
+      !Number.isFinite(heading) || !Number.isFinite(meters) || meters <= 0) return null;
+  const poleDistance = (90 - Math.abs(origin.lat)) * Math.PI / 180 * EARTH_RADIUS_M;
+  if (poleDistance <= POLAR_EXCLUSION_M + meters) return null;
+  return destinationPoint(origin, meters, heading);
 }
 
 const STEP_LENGTH_M = 0.72;
@@ -424,9 +453,15 @@ export function createWalker(fix: LatLng & { timestamp: number }): WalkerState {
   };
 }
 
+/** An estimate can only start from an actual known position. */
+export function createWalkerFromFix(fix: (LatLng & { timestamp: number }) | null): WalkerState | null {
+  return fix == null ? null : createWalker(fix);
+}
+
 /**
- * Advance the estimate. `stepDelta` is the number of steps since the previous
- * call (can be 0), `heading` the current compass bearing.
+ * Accumulate detected steps since the fix, even while the real fix is still
+ * fresh. `estimating` indicates when the accumulated position may be shown.
+ * Callers must discard the walker after untracked steps or a counter reset.
  */
 export function advanceWalker(
   state: WalkerState,
@@ -435,32 +470,30 @@ export function advanceWalker(
   now: number,
   staleAfterMs = 8000,
 ): WalkerState {
-  const estimating = now - state.basedOn > staleAfterMs;
-  if (!estimating || !stepDelta || stepDelta <= 0) {
-    return { ...state, estimating };
+  const estimating = state.estimating || now - state.basedOn > staleAfterMs;
+  if (!Number.isFinite(now) || !Number.isSafeInteger(stepDelta) || stepDelta <= 0 || stepDelta > 20 ||
+      heading == null || !Number.isFinite(heading)) {
+    // No new position: callers must not refresh an old estimate's timestamp.
+    return state;
   }
-  const meters = Math.min(stepDelta, 20) * STEP_LENGTH_M;
-  const bearing = heading ?? 0;
-  const rad = (normalizeDeg(bearing) * Math.PI) / 180;
-  const metersPerDegLat = 111132.92;
-  const metersPerDegLng = 111320 * Math.cos((state.lat * Math.PI) / 180);
-  const lat = state.lat + (Math.cos(rad) * meters) / metersPerDegLat;
-  const lng = state.lng + (Math.sin(rad) * meters) / Math.max(1e-6, metersPerDegLng);
+  const meters = stepDelta * STEP_LENGTH_M;
+  const next = stepDestination(state, heading, meters);
+  if (!next) return state;
+  const { lat, lng } = next;
   const traveled = state.traveled + meters;
   return {
     lat,
     lng,
     traveled,
     steps: state.steps + stepDelta,
-    // 15 % of the walked distance plus the original fix uncertainty: honest,
-    // and it grows visibly the longer the estimate runs.
+    // Heuristic only; it is not a validated confidence radius.
     accuracy: Math.round(Math.max(8, traveled * 0.15 + 5)),
-    estimating: true,
+    estimating,
     basedOn: state.basedOn,
   };
 }
 
 /** Re-anchor the estimate whenever the OS delivers a real position again. */
-export function rebaseWalker(fix: LatLng & { timestamp: number }, now = Date.now()): WalkerState {
-  return { ...createWalker({ ...fix, timestamp: now }), estimating: false };
+export function rebaseWalker(fix: LatLng & { timestamp: number }): WalkerState {
+  return createWalker(fix);
 }

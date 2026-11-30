@@ -67,7 +67,7 @@ nicht.
 
 | Datei | Szene | Beschriftung DE | Beschriftung EN |
 |---|---|---|---|
-| `01-find` | Kompass, 38 m, „3 Etagen höher“ | In 38 m – 3 Etagen über dir | 38 m away — 3 floors up |
+| `01-find` | Kompass, Entfernung und Höhenhinweis | Entfernung und ungeprüfte Höhenwerte | Distance and unverified altitude readings |
 | `02-anchor` | Foto der Säule + Ankerkarte | Säule B17, Ebene 3 | Pillar B17, level 3 |
 | `03-list` | sechs Anker, Kategorien | Alle Anker im Blick | Every anchor in view |
 | `04-trail` | Brotkrumen-Spur | Dein eigener Weg zurück | Your own way back |
@@ -108,3 +108,8 @@ Screenshots are captured from the real app via
 device with `adb screencap`) — the script refuses to write placeholder images,
 because a fake UI would misrepresent the product and violate Play policy. Eight
 scenes with German and English captions are specified.
+
+> Hinweis: Bestehende Screenshot-Dateien und `screenshots/capture.json` stammen
+> aus einem älteren Stand und können noch eine vermeintlich bestimmte Etage
+> zeigen. Nach der Änderung an der Höhenanzeige müssen sie vor einer Verwendung
+> neu erstellt und geprüft werden.

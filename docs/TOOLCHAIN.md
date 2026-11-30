@@ -23,7 +23,8 @@ Android SDK, keystore, issuer key, gh auth) and then a concrete "next step".
 | Understand the environment | `npm run doctor` | nothing | 1 s |
 | Project status + open items | `npm run status` | nothing | 2 s |
 | Develop UI | `npm run dev:app` (5174) / `npm run dev:landing` (5173) | nothing | instant |
-| Check a change | `npm run verify` | nothing | ~15 s |
+| Check a change | `npm run verify` | installed Node dependencies | ~30 s |
+| Critical app browser regressions | `npm run test:browser-critical` | Playwright Chromium (or `WAI_CHROMIUM`) | several minutes |
 | Build website + embedded demo | `npm run build` | nothing | ~13 s |
 | Build APK locally | `npm run build:android` | **JDK 21 + SDK 36** | 3–5 min |
 | Build APK via CI | `npm run ci:android` | gh auth | 3–5 min |
@@ -37,11 +38,19 @@ Android SDK, keystore, issuer key, gh auth) and then a concrete "next step".
 | Check the site fits every screen | `npm run check:responsive -- --url http://127.0.0.1:4173` | Playwright + Chromium, `npm run preview` running | 2 min |
 | Issue a Pro licence | `npm run license:issue -- --sub …` | issuer key | instant |
 
-`npm run verify` = typecheck (3 packages) → 72 unit tests → render smoke test
-(both locales, every route) → Android asset checks. It is the gate before any
-commit and the only thing needed for 95 % of changes. It does **not** look at
-layout on a real screen – that is `npm run check:responsive`, which needs a
-browser and a running server, so it lives in CI (`responsive.yml`).
+`npm run verify` is the pre-commit gate: typechecks, shared/unit and storage,
+media, licence and release-policy regressions, both locale render smoke tests,
+Android asset checks, and brand/contrast/store/claim checks. It does not prove
+layout, sensor operation or Android hardware behaviour.
+
+`npm run test:browser-critical` starts its own loopback-only Vite server on an
+ephemeral port and runs the explicit critical Playwright fixture list sequentially,
+with a per-script timeout and no automatic retries. Install the matching Chromium
+once with `npx playwright install --with-deps chromium --only-shell` (or point
+`WAI_CHROMIUM` at a compatible local executable). Fixtures use synthetic data and
+simulated native bridges; they are not device, privacy or legal certification.
+The CI workflow runs both gates on pushes and pull requests; it also builds the
+production web bundle. A local pass does not mean a remote CI run has passed.
 
 ## 3. What lives where
 
@@ -66,7 +75,7 @@ tools/
   keys/                   ← issuer key pair (private key is git-ignored)
 .github/workflows/
   ci.yml                  ← every push/PR: verify + web build
-  android.yml             ← main/arena/**/tags: signed APK + AAB + release
+  android.yml             ← main/arena/**: Android builds; release only on tag or explicit release dispatch
   pages.yml               ← main: website deploy (skips until Pages is enabled)
   responsive.yml          ← landing changes: no route may be wider than its screen
 ```

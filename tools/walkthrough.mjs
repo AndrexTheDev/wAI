@@ -376,24 +376,17 @@ async function journeyFirstRun() {
     await step(page, `Erststart: Folie ${i + 1}`, { expect: [] });
   }
 
-  const allow = await tap(page, ['Berechtigungen erteilen', 'Grant permissions']);
-  if (!allow) issues.push({ view: 'Erststart: Berechtigungen', findings: ['kein Knopf „Berechtigungen erteilen"'], text: '' });
+  const allow = await tap(page, ['Standort erneut prüfen', 'Check location again']);
+  if (!allow) issues.push({ view: 'Erststart: Berechtigungen', findings: ['kein Knopf zur Standortprüfung'], text: '' });
   await page.waitForTimeout(1500);
-  const { text: after } = await step(page, 'Erststart: nach Berechtigungen', { expect: [] });
-  /**
-   * Nach dem Antrag muss entweder die App da sein oder ein erklärter Zustand.
-   * Vorher galt jeder Ausgang als Erfolg: der Bildschirm schloss sich auch,
-   * wenn der Nutzer alles abgelehnt hatte.
-   */
-  const onHome = /Anker setzen/.test(after);
-  const explained = /nichts erlaubt|nothing was granted/i.test(after);
-  if (!onHome && !explained) {
-    issues.push({
-      view: 'Erststart: nach Berechtigungen',
-      findings: ['weder Startbildschirm noch Erklärung – die Einführung bleibt stehen, ohne zu sagen warum'],
-      text: after,
-    });
+  const { text: afterCheck } = await step(page, 'Erststart: nach Standortprüfung', { expect: [] });
+  if (!/Standortberechtigung|Location permission/i.test(afterCheck)) {
+    issues.push({ view: 'Erststart: Berechtigungen', findings: ['kein erklärter Standortstatus'], text: afterCheck });
   }
+  const continued = await tap(page, ['Weiter zur App', 'Continue to app', 'Später', 'Later']);
+  if (!continued) issues.push({ view: 'Erststart: Berechtigungen', findings: ['kein Ausweg zur App'], text: afterCheck });
+  const { text: after } = await step(page, 'Erststart: Startbildschirm', { expect: [] });
+  const onHome = /Anker setzen|Drop anchor/.test(after);
   if (onHome) {
     const accuracy = /Genauigkeit|Accuracy/.test(after);
     if (!accuracy) issues.push({ view: 'Erststart: Startbildschirm', findings: ['keine Genauigkeitsangabe unter dem Ring'], text: after });

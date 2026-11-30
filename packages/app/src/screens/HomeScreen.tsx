@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  distanceMeters,
   formatDuration,
   parkingStatus,
   tArray,
@@ -28,12 +29,6 @@ import { EmptyState } from './EmptyState';
 import { CarSpotCard } from './CarSpotCard';
 
 type Sort = 'newest' | 'oldest' | 'nearest' | 'name';
-
-/**
- * Ab hier ist die Entfernungsangabe keine Hilfe mehr, sondern ein Hinweis auf
- * einen Datensatz-Fehler. Die Kachel fällt dann auf die Etage zurück.
- */
-const FAR_ANCHOR_METERS = 50_000;
 
 export function HomeScreen({
   onOpenAnchor,
@@ -81,20 +76,12 @@ export function HomeScreen({
         .sort((a, b) => b.createdAt - a.createdAt)[0] ?? null,
     [activeAnchors],
   );
-  /**
-   * Die Auto-Kachel zeigt die Luftlinie – und nur, wenn sie eine ist. Eine
-   * Entfernung von 1423 km heißt nicht „Auto weit weg", sondern „Position und
-   * Anker liegen nicht in derselben Stadt": falscher Ort erfasst, Demo-Daten
-   * geladen, Höhe verwechselt. Dann ist die Etage die ehrlichere Auskunft.
-   */
-  const carDistance = useMemo(() => {
-    if (!carSpot || !fix) return null;
-    const meters = Math.hypot(
-      (carSpot.lat - fix.lat) * 111132,
-      (carSpot.lng - fix.lng) * 111320 * Math.cos((fix.lat * Math.PI) / 180),
-    );
-    return meters > FAR_ANCHOR_METERS ? null : meters;
-  }, [carSpot, fix]);
+  // Use the same spherical distance as sorting and guidance, including across
+  // the date line. A distant anchor can be intentional, not a corrupted record.
+  const carDistance = useMemo(
+    () => carSpot && fix ? distanceMeters(fix, carSpot) : null,
+    [carSpot, fix],
+  );
 
   const categories = useMemo(
     () => ['car', 'tent', 'meeting', 'tool', 'entrance', 'nature', 'other'] as AnchorCategory[],
@@ -151,10 +138,13 @@ export function HomeScreen({
           </span>
         </button>
         <p className="anchor-hero__hint">
-          {fix
-            ? t('app.home.accuracy', { meters: Math.round(fix.accuracy ?? 0) })
-            : t('app.home.noGps')}
+          {!fix
+            ? t('app.home.noGps')
+            : fix.accuracy === undefined
+              ? t('app.home.accuracyUnknown')
+              : t('app.home.accuracy', { meters: Math.round(fix.accuracy) })}
         </p>
+        {fix?.source === 'device-coarse' && <p className="muted" role="status">{t('app.permissions.coarseCurrent')}</p>}
       </div>
 
       {limitReached && (
@@ -337,7 +327,7 @@ export function AnchorCard({
 }: {
   anchor: Anchor;
   onOpen: () => void;
-  onFind: () => void;
+  onFind?: () => void;
   /** Present for vehicles: starts or checks the parking timer in one tap. */
   onTimer?: () => void;
   /** True for the anchor that was just created – gets a one-off light ring. */
@@ -351,12 +341,7 @@ export function AnchorCard({
   const Icon = CATEGORY_ICONS[anchor.category] ?? CATEGORY_ICONS.other;
   const distance =
     originLat !== undefined && originLng !== undefined
-      ? fmtDistance(
-          Math.hypot(
-            (anchor.lat - originLat) * 111132,
-            (anchor.lng - originLng) * 111320 * Math.cos((originLat * Math.PI) / 180),
-          ),
-        )
+      ? fmtDistance(distanceMeters({ lat: originLat, lng: originLng }, anchor))
       : null;
   const parking = parkingStatus(anchor);
   const hasMedia = anchor.photos.length > 0 || anchor.voices.length > 0;

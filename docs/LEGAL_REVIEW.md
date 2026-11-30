@@ -86,6 +86,21 @@
 
 ### 1.5 Datenschutz (DSGVO)
 
+- [ ] Datenschutzhinweis 1.3 zu Share-Fragmenten, Query-Parametern, Hosting,
+      unverschlüsselten Links und Pro-Dateien rechtlich und anhand des tatsächlichen
+      Hostings prüfen; Suchmaschinenhinweise sind kein Zugriffsschutz.
+
+- [ ] Löschumfang und Speicherdauer im Datenschutzhinweis 1.2 prüfen: Derzeit
+      werden native Foto-/Audiodateien beim Entfernen oder Zurücksetzen nicht
+      gelöscht; externe Kopien und Benachrichtigungen können bestehen.
+      Technische Korrektur ist keine rechtliche Freigabe.
+
+- [ ] Backup-/Export-Abschnitt im Datenschutzhinweis (ab Version 1.1) rechtlich
+      und anhand der ausgelieferten Android-Version/Hersteller prüfen: Manifest
+      schließt automatische Sicherung und Transfer aus, Verhalten ist nicht auf
+      realen Geräten verifiziert; manuelle JSON-Exporte sind unverschlüsselt
+      und unvollständig. Keine rechtliche Freigabe durch diese Korrektur.
+
 - [ ] Verzeichnis von Verarbeitungstätigkeiten anlegen (auch bei Ein-Personen-
       Betrieben empfohlen; Art. 30 DSGVO).
 - [ ] Rechtsgrundlagen im Datenschutzhinweis: Art. 6 Abs. 1 lit. b (Vertrag) für

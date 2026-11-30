@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  bearingDeg,
+  bearingDegOrNull,
   destinationPoint,
   distanceMeters,
   elevationHint,
@@ -17,8 +17,8 @@ import './PhoneDemo.css';
  * Interactive product demo for the hero.
  *
  * The visitor drags the map (or uses the arrow keys / buttons) to walk around.
- * The compass, distance, floor beam and proximity pulse all respond exactly like
- * the real app – the math is the same @wai/shared code the Android build uses.
+ * The compass and other indicators use shared calculations with synthetic values.
+ * This is an illustration, not a measurement or a hardware test.
  */
 
 const DEMO_ANCHOR: Anchor = {
@@ -55,8 +55,8 @@ export function PhoneDemo() {
   const dragRef = useRef<{ x: number; y: number } | null>(null);
 
   const distance = distanceMeters(pos, DEMO_ANCHOR);
-  const bearing = bearingDeg(pos, DEMO_ANCHOR);
-  const relative = relativeBearing(heading, bearing);
+  const bearing = bearingDegOrNull(pos, DEMO_ANCHOR);
+  const relative = bearing === null ? null : relativeBearing(heading, bearing);
   const elevation = elevationHint(DEMO_ANCHOR.altitude, 404 + (pos.lat - START.lat) * 9000);
   const tier = proximityTier(distance, 6);
   const arrived = distance < 6;
@@ -81,12 +81,28 @@ export function PhoneDemo() {
     if (!walking) return;
     const id = window.setInterval(() => {
       setPos((p) => {
-        const next = destinationPoint(p, 9, bearingDeg(p, DEMO_ANCHOR));
+        const direction = bearingDegOrNull(p, DEMO_ANCHOR);
+        if (direction === null) return START;
+        const next = destinationPoint(p, 9, direction);
         return distanceMeters(next, DEMO_ANCHOR) < 3 ? START : next;
       });
     }, 420);
     return () => window.clearInterval(id);
   }, [walking]);
+
+  // The user may opt in to the demo walk even with reduced motion. If the OS
+  // setting changes while it is running, stop it rather than restarting later.
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const changed = (event: MediaQueryListEvent) => { if (event.matches) setWalking(false); };
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', changed);
+      return () => query.removeEventListener('change', changed);
+    }
+    query.addListener(changed);
+    return () => query.removeListener(changed);
+  }, []);
 
   // Keyboard support (accessibility): arrow keys walk, space turns.
   useEffect(() => {
@@ -186,13 +202,13 @@ export function PhoneDemo() {
           </div>
 
           <div className="pd-compass">
-            <div className="pd-compass__arrow" style={{ rotate: `${relative}deg` }}>
+            {relative !== null && <div className="pd-compass__arrow" style={{ rotate: `${relative}deg` }}>
               <CompassIcon size={30} />
-            </div>
+            </div>}
             <div className="pd-compass__meta">
               <strong>{formatDistance(distance, locale)}</strong>
               <span>
-                {Math.abs(relative) < 20
+                {relative === null ? t('app.find.bearingShort') : Math.abs(relative) < 20
                   ? locale === 'de'
                     ? 'geradeaus'
                     : 'straight ahead'
@@ -210,11 +226,7 @@ export function PhoneDemo() {
             <div className="pd-tile">
               <ElevationIcon size={16} />
               <span>
-                {elevation.level === 'same'
-                  ? t('app.find.elevationSame')
-                  : locale === 'de'
-                    ? `${Math.round(elevation.delta)} m ${elevation.level === 'higher' ? 'höher' : 'tiefer'}`
-                    : `${Math.round(elevation.delta)} m ${elevation.level === 'higher' ? 'up' : 'down'}`}
+                {elevation.delta === null ? t('app.find.noElevation') : `${t('app.find.elevationUnverifiedShort')}: ≈ ${Math.round(Math.abs(elevation.delta))} m`}
               </span>
             </div>
             <div className="pd-tile">
@@ -246,9 +258,11 @@ export function PhoneDemo() {
             <button
               type="button"
               className={walking ? 'is-active' : ''}
+              aria-pressed={walking}
+              aria-label={t('landing.hero.demoAuto')}
               onClick={() => setWalking((w) => !w)}
             >
-              {walking ? '⏸' : '▶'} {locale === 'de' ? 'Auto' : 'Auto'}
+              <span aria-hidden="true">{walking ? '⏸' : '▶'}</span> Auto
             </button>
           </div>
         </div>

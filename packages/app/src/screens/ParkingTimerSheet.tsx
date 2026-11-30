@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDuration, formatTime, parkingStatus, type Anchor } from '@wai/shared';
 import { useApp, makePhotoRef } from '../store/AppStore';
 import { useT } from '../i18n/useT';
 import { useToast } from '../ui/Toast';
 import { Sheet } from '../ui/Sheet';
-import { cancelParkingReminder, capturePhoto, scheduleParkingReminder, vibrate } from '../platform/native';
+import { cancelParkingReminder, scheduleParkingReminder, vibrate } from '../platform/native';
+import { parkingNotificationCollision } from '../platform/parkingIds';
+import { usePhotoCapture } from '../platform/usePhotoCapture';
+import { ReferencePhoto } from '../ui/ReferencePhoto';
 import { Camera, Check, Crown, Timer, Trash } from '../ui/icons';
 
 const PRESETS = [30, 60, 90, 120, 180, 240];
@@ -25,12 +28,27 @@ export function ParkingTimerSheet({
   onUpgrade: (reason: string) => void;
 }) {
   const { t, locale } = useT();
-  const { plan, setParking, addPhoto, sensors } = useApp();
+  const { plan, setParking, addPhoto, anchors } = useApp();
   const toast = useToast();
+  const photoCapture = usePhotoCapture(open, anchor?.id);
   const [minutes, setMinutes] = useState(120);
   const [now, setNow] = useState(Date.now());
   /** Second, earlier reminder – the one that actually saves you from a ticket. */
   const [earlyReminder, setEarlyReminder] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const generation = useRef(0);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    if (!open || !anchor?.id) return;
+    generation.current++;
+    return () => { generation.current++; };
+  }, [open, anchor?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -43,59 +61,103 @@ export function ParkingTimerSheet({
   if (!anchor) return null;
 
   const start = async () => {
+    if (busyRef.current) return;
     if (plan !== 'pro') {
       onUpgrade(t('app.timer.proOnly'));
       return;
     }
+    if (parkingNotificationCollision(anchor.id, anchors.map((item) => item.id))) {
+      toast.show(t('app.timer.idConflict'), 'warn');
+      return;
+    }
+    const run = generation.current;
+    const current = () => mounted.current && generation.current === run;
+    const id = anchor.id;
     const remindAt = Date.now() + minutes * 60000;
-    setParking(anchor.id, {
+    const parking = {
       startedAt: anchor.parking?.startedAt ?? anchor.createdAt,
       limitMinutes: minutes,
       remindAt,
-      reminderState: 'scheduled',
-    });
-    const name = anchor.name || t('app.anchor.untitled');
-    const scheduled = await scheduleParkingReminder(
-      anchor.id,
-      t('app.timer.notificationTitle'),
-      t('app.timer.notificationBody', {
-        name,
-        duration: formatDuration(minutes * 60000, locale),
-      }),
-      new Date(remindAt),
-    );
-
-    /**
-     * The reminder that matters is the early one: at the limit the ticket is
-     * already written. Ten minutes ahead is enough to walk back in a car park.
-     * Only scheduled when it still lies in the future and there is room.
-     */
-    if (scheduled && earlyReminder && minutes > 12) {
-      const earlyAt = remindAt - 10 * 60000;
-      await scheduleParkingReminder(
-        anchor.id,
-        t('app.timer.earlyTitle'),
-        t('app.timer.earlyBody', { name }),
-        new Date(earlyAt),
-        1,
+      reminderState: 'idle' as const,
+    };
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      // A previous attempt can leave one or both notifications behind.
+      if (!await cancelParkingReminder(id, [0, 1])) {
+        toast.show(t('app.timer.cancelUnconfirmed'), 'warn');
+        return;
+      }
+      if (!current()) return;
+      // Keep the visible countdown even if notification permission is denied.
+      setParking(id, parking);
+      const name = anchor.name || t('app.anchor.untitled');
+      const scheduled = await scheduleParkingReminder(
+        id,
+        t('app.timer.notificationTitle'),
+        t('app.timer.notificationBody', { name, time: formatTime(remindAt, locale) }),
+        new Date(remindAt),
       );
-    } else {
-      await cancelParkingReminder(anchor.id, [1]);
+      if (!current()) {
+        // A system request might finish after the sheet is closed. Cancel again
+        // after it finishes, not just while the request is in flight.
+        if (!await cancelParkingReminder(id, [0, 1])) toast.show(t('app.timer.cancelUnconfirmed'), 'warn');
+        return;
+      }
+      if (!scheduled) {
+        const cancelled = await cancelParkingReminder(id, [0, 1]);
+        toast.show(t(cancelled ? 'app.errors.notification' : 'app.timer.cancelUnconfirmed'), 'warn');
+        if (current()) onClose();
+        return;
+      }
+      let earlyOk = true;
+      let earlyCancelOk = true;
+      if (earlyReminder && minutes > 12) {
+        earlyOk = await scheduleParkingReminder(
+          id, t('app.timer.earlyTitle'), t('app.timer.earlyBody', { name, time: formatTime(remindAt, locale) }), new Date(remindAt - 10 * 60000), 1,
+        );
+        if (!earlyOk) earlyCancelOk = await cancelParkingReminder(id, [1]);
+      }
+      if (!current()) {
+        if (!await cancelParkingReminder(id, [0, 1])) toast.show(t('app.timer.cancelUnconfirmed'), 'warn');
+        return;
+      }
+      setParking(id, { ...parking, reminderState: 'scheduled' });
+      toast.show(
+        !earlyCancelOk ? t('app.timer.cancelUnconfirmed')
+          : !earlyOk ? t('app.timer.earlyUnconfirmed')
+            : t('app.timer.requestAccepted', { time: formatTime(remindAt, locale) }),
+        !earlyCancelOk || !earlyOk ? 'warn' : 'info',
+      );
+      onClose();
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
     }
-    toast.show(
-      scheduled
-        ? t('app.timer.reminderAt', { time: formatTime(remindAt, locale) })
-        : t('app.errors.notification'),
-      scheduled ? 'ok' : 'warn',
-    );
-    onClose();
   };
 
   const stop = async () => {
-    await cancelParkingReminder(anchor.id, [0, 1]);
-    setParking(anchor.id, undefined);
-    toast.show(t('app.timer.stop'), 'info');
-    onClose();
+    if (busyRef.current) return;
+    if (parkingNotificationCollision(anchor.id, anchors.map((item) => item.id))) {
+      toast.show(t('app.timer.idConflict'), 'warn');
+      return;
+    }
+    const run = generation.current;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const cancelled = await cancelParkingReminder(anchor.id, [0, 1]);
+      if (!cancelled) {
+        toast.show(t('app.timer.cancelUnconfirmed'), 'warn');
+        return;
+      }
+      setParking(anchor.id, undefined);
+      toast.show(t('app.timer.stoppedNotice'), 'info');
+      if (mounted.current && generation.current === run) onClose();
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
+    }
   };
 
   return (
@@ -105,24 +167,27 @@ export function ParkingTimerSheet({
       title={t('app.timer.title')}
       closeLabel={t('common.ctaClose')}
       footer={
-        plan === 'pro' ? (
-          <>
-            {anchor.parking && (
-              <button type="button" className="btn btn--danger" onClick={() => void stop()}>
-                <Trash size={15} /> {t('app.timer.stop')}
-              </button>
-            )}
-            <button type="button" className="btn btn--primary" onClick={() => void start()}>
+        <>
+          {anchor.parking && (
+            <button type="button" className="btn btn--danger" disabled={busy} onClick={() => void stop()}>
+              <Trash size={15} /> {t('app.timer.stop')}
+            </button>
+          )}
+          {plan === 'pro' ? (
+            <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void start()}>
               <Check size={15} /> {t('app.timer.start')}
             </button>
-          </>
-        ) : (
-          <button type="button" className="btn btn--primary btn--block" onClick={() => onUpgrade(t('app.timer.proOnly'))}>
-            <Crown size={15} /> {t('common.ctaPro')}
-          </button>
-        )
+          ) : (
+            <button type="button" className="btn btn--primary" onClick={() => onUpgrade(t('app.timer.proOnly'))}>
+              <Crown size={15} /> {t('common.ctaPro')}
+            </button>
+          )}
+        </>
       }
     >
+      {busy && <p className="muted" role="status">{t('app.timer.requestPending')}</p>}
+      <p className="muted">{t('app.timer.deliveryNote')}</p>
+      {anchor.parking?.reminderState === 'idle' && <p className="muted">{t('app.timer.noConfirmedReminder')}</p>}
       <div className="tiles">
         <div className="tile">
           <span className="tile__label">
@@ -152,6 +217,7 @@ export function ParkingTimerSheet({
               key={preset}
               type="button"
               className={`chip ${minutes === preset ? 'is-active' : ''}`}
+              disabled={busy}
               onClick={() => setMinutes(preset)}
             >
               {preset >= 60 ? `${preset / 60} h` : `${preset} min`}
@@ -161,6 +227,7 @@ export function ParkingTimerSheet({
         <input
           className="field__input"
           type="number"
+          disabled={busy}
           min={5}
           max={1440}
           value={minutes}
@@ -183,6 +250,7 @@ export function ParkingTimerSheet({
             type="button"
             className={`switch setting-row__control ${earlyReminder ? 'is-on' : ''}`}
             role="switch"
+            disabled={busy}
             aria-checked={earlyReminder}
             onClick={() => setEarlyReminder((value) => !value)}
             aria-label={t('app.timer.remind10')}
@@ -202,7 +270,7 @@ export function ParkingTimerSheet({
         {anchor.photos.length > 0 && (
           <div className="photo-strip" style={{ marginTop: 8 }}>
             {anchor.photos.map((photo) => (
-              <img key={photo.id} className="reference-photo" src={photo.file} alt={t('app.timer.ticketTitle')} />
+              <ReferencePhoto key={photo.id} file={photo.file} alt={t('app.timer.ticketTitle')} />
             ))}
           </div>
         )}
@@ -210,19 +278,25 @@ export function ParkingTimerSheet({
           type="button"
           className="btn btn--sm btn--block"
           style={{ marginTop: 8 }}
+          disabled={photoCapture.busy}
           onClick={async () => {
-            const captured = await capturePhoto('camera');
+            const captured = await photoCapture.take('camera');
+            if (captured === undefined) return;
             if (!captured) {
               toast.show(t('app.errors.camera'), 'err');
               return;
             }
-            addPhoto(anchor.id, makePhotoRef(captured.stored, sensors.heading ?? undefined));
+            if (!addPhoto(anchor.id, makePhotoRef(captured.stored))) {
+              toast.show(t('app.anchor.mediaAttachFailed'), 'warn');
+              return;
+            }
             void vibrate('tap');
             toast.show(t('app.timer.ticketSaved'), 'ok');
           }}
         >
           <Camera size={14} /> {t('app.anchor.takePhoto')}
         </button>
+        {photoCapture.busy && <p role="status" className="muted">{t('app.anchor.photoPending')}</p>}
       </div>
 
       {plan !== 'pro' && (
