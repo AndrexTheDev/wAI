@@ -277,6 +277,8 @@ interface AppContextValue {
   settings: AppSettings;
   license: LicenseState;
   plan: 'free' | 'pro';
+  testPlan: 'free' | 'pro';
+  setTestPlan: (plan: 'free' | 'pro') => void;
   licenseStatus: 'free' | 'active' | 'missing' | 'invalid' | 'expired';
   limits: ReturnType<typeof limitsFor>;
   locale: 'de' | 'en';
@@ -381,6 +383,16 @@ const initialState: State = { anchors: [], settings: DEFAULT_SETTINGS, license: 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, loadInitialState);
   const [ready, setReady] = useState(true);
+  // This override exists solely in the separately packaged, non-publishing device test build.
+  const [testPlan, setTestPlanState] = useState<'free' | 'pro'>(() => {
+    if (import.meta.env.VITE_WAI_TEST_BUILD !== '1') return 'free';
+    try { return localStorage.getItem('wai.device-test.plan') === 'free' ? 'free' : 'pro'; } catch { return 'pro'; }
+  });
+  const setTestPlan = useCallback((next: 'free' | 'pro') => {
+    if (import.meta.env.VITE_WAI_TEST_BUILD !== '1') return;
+    setTestPlanState(next);
+    try { localStorage.setItem('wai.device-test.plan', next); } catch { /* wizard reports storage failures */ }
+  }, []);
   const [lastPosition, setPosition] = useState<GeoFix | null>(null);
   const [positionClock, setPositionClock] = useState(() => Date.now());
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -711,7 +723,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     : !savedLicenseCheck?.ok ? 'invalid'
     : savedLicenseCheck.payload?.exp !== undefined && savedLicenseCheck.payload.exp < Math.floor(positionClock / 1000) ? 'expired'
     : 'active';
-  const plan: 'free' | 'pro' = licenseStatus === 'active' ? 'pro' : 'free';
+  const plan: 'free' | 'pro' = import.meta.env.VITE_WAI_TEST_BUILD === '1' ? testPlan : licenseStatus === 'active' ? 'pro' : 'free';
   const limits = useMemo(() => limitsFor(plan), [plan]);
 
   const activeAnchors = useMemo(() => state.anchors.filter((a) => !a.archived), [state.anchors]);
@@ -788,6 +800,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings: state.settings,
       license: state.license,
       licenseStatus,
+      testPlan,
+      setTestPlan,
       plan,
       limits,
       locale,
@@ -912,6 +926,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       state,
       plan,
       licenseStatus,
+      testPlan,
+      setTestPlan,
       limits,
       locale,
       fix,

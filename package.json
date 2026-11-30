@@ -104,7 +104,8 @@
     "test:license-cli": "node --import tsx --test tools/test-license-cli.mjs",
     "test:license-state": "node tools/test-license-state.mjs",
     "test:step-boundaries": "node tools/test-step-boundaries.mjs",
-    "test:step-integrity": "node tools/test-step-integrity.mjs"
+    "test:step-integrity": "node tools/test-step-integrity.mjs",
+    "test:device-wizard": "node tools/test-device-wizard.mjs"
   },
   "devDependencies": {
     "playwright": "1.49",

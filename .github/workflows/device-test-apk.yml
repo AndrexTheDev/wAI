@@ -1,0 +1,68 @@
+name: Device test APK (not for publication)
+
+on:
+  push:
+    branches: ['arena/**']
+  pull_request:
+    paths:
+      - 'packages/app/**'
+      - 'packages/shared/**'
+      - 'tools/test-device-wizard.mjs'
+      - '.github/workflows/device-test-apk.yml'
+
+permissions:
+  contents: read
+concurrency:
+  group: device-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-apk:
+    name: Isolated device-test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      VITE_WAI_TEST_BUILD: '1'
+      VITE_WAI_TEST_COMMIT: ${{ github.sha }}
+      WAI_TEST_ANDROID: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run test:device-wizard
+      - name: Build isolated test app
+        run: |
+          npm run cap:sync -w @wai/app
+          cd packages/app/android
+          ./gradlew --no-daemon assembleDebug
+      - name: Verify package, signature and hash
+        run: |
+          set -euo pipefail
+          APK=packages/app/android/app/build/outputs/apk/debug/app-debug.apk
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/aapt2" dump badging "$APK" | tee /tmp/wai-test-badging.txt
+          grep -q "package: name='dev.andrexthedev.wai.test'" /tmp/wai-test-badging.txt
+          unzip -p "$APK" 'assets/public/assets/*.js' > /tmp/wai-test-bundle.js
+          grep -q "wai.device-test.log.v1" /tmp/wai-test-bundle.js
+          grep -q "test-debug-only" /tmp/wai-test-bundle.js
+          "$BT/apksigner" verify --print-certs "$APK" | tee /tmp/wai-test-cert.txt
+          mkdir -p device-test-artifact
+          cp "$APK" device-test-artifact/wai-device-test.apk
+          cd device-test-artifact
+          sha256sum wai-device-test.apk > SHA256SUMS.txt
+          cp /tmp/wai-test-cert.txt CERTIFICATE.txt
+          printf 'Test-only debug APK. Commit: %s\nNo real payment or release.\n' "$GITHUB_SHA" > README.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: wai-device-test-apk
+          path: device-test-artifact/
+          if-no-files-found: error
+          retention-days: 30

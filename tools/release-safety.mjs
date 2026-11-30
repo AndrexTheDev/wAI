@@ -27,6 +27,9 @@ export function validateIssuerPair(publicKey, embeddedKey) {
 export function validateBuildOverride(env) {
   // Publication builds must use the reviewed, version-controlled key. Vite's
   // env files and process environment can silently override it at build time.
+  if (Object.hasOwn(env, 'VITE_WAI_TEST_BUILD')) {
+    throw new Error('Publication must not enable or override the device test build.');
+  }
   if (Object.hasOwn(env, 'VITE_WAI_ISSUER_KEY')) {
     throw new Error('Release builds must not override VITE_WAI_ISSUER_KEY; update the reviewed public key in source instead.');
   }

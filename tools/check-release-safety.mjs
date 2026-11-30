@@ -19,7 +19,7 @@ try {
   // Never print a parser error that might include contents of an env file.
   let viteEnv;
   try {
-    viteEnv = loadEnv('production', path.join(root, 'packages/app'), 'VITE_WAI_ISSUER_KEY');
+    viteEnv = loadEnv('production', path.join(root, 'packages/app'), 'VITE_WAI_');
   } catch {
     throw new Error('Could not read app build environment; inspect it privately.');
   }

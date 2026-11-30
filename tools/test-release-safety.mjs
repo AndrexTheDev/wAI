@@ -49,6 +49,12 @@ test('Vite env files and process environment cannot override the reviewed issuer
   }
 });
 
+test('device test build flag is forbidden for publication', () => {
+  assert.throws(() => validateBuildOverride({ VITE_WAI_TEST_BUILD: '1' }), /test build/);
+  assert.throws(() => validateBuildOverride({ VITE_WAI_TEST_BUILD: '' }), /test build/);
+  assert.doesNotThrow(() => validateBuildOverride({}));
+});
+
 test('ci:android starts a non-publishing workflow', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'wai-fake-gh-'));
   try {
