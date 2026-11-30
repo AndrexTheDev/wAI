@@ -43,6 +43,15 @@ jobs:
           npm run cap:sync -w @wai/app
           cd packages/app/android
           ./gradlew --no-daemon assembleDebug
+          # A test-mode bundle must never be assembled as a release variant.
+          if ./gradlew --no-daemon :app:assembleRelease > /tmp/wai-test-release-guard.txt 2>&1; then
+            echo "::error::Device test release variant unexpectedly exists"
+            exit 1
+          fi
+          grep -Eq "Task 'assembleRelease' not found|Cannot locate tasks that match" /tmp/wai-test-release-guard.txt || {
+            cat /tmp/wai-test-release-guard.txt
+            exit 1
+          }
       - name: Verify package, signature and hash
         run: |
           set -euo pipefail
