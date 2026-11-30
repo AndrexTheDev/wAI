@@ -18,10 +18,16 @@ try {
     assert.equal(new URL(page.url()).hash, '#' + code);
     await page.goto(`${base}/a/?lang=${locale}&code=${code}`);
     await page.getByRole('heading', { name: 'Synthetic preview' }).waitFor();
+    for (const category of ['__proto__', 'constructor', 'toString', 'future.category', '']) {
+      const future = 'WAIX1.' + Buffer.from(JSON.stringify({v:1,a:{n:'Future preview',cat:category,lat:48,lng:11}})).toString('base64url');
+      await page.goto(`${base}/a/?lang=${locale}#${future}`);
+      await page.getByRole('heading',{name:'Future preview'}).waitFor();
+      await page.getByText(locale === 'de' ? 'Unbekannte Kategorie' : 'Unknown category', {exact:true}).waitFor();
+    }
     await page.goto(`${base}/a/?lang=${locale}&code=%E0%A4%A`);
     await page.getByText(locale === 'de' ? 'Kein Anker-Code in diesem Link.' : 'No anchor code in this link.', { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     await context.close();
-    console.log(`✔ ${locale}: fragment with query, query compatibility and malformed URL`);
+    console.log(`✔ ${locale}: fragment/query compatibility, future categories and malformed URL`);
   }
 } finally { await browser.close(); }

@@ -1663,8 +1663,8 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   Kategorie“ mit einem sicheren Ersatzsymbol. Der gespeicherte Wert wird nicht
   verändert. Im Editor wird dies erklärt; nur eine bewusste Kategorieauswahl
   und das Speichern ersetzt ihn. Share-Code/Link/Datei bleiben für solche
-  Anker gesperrt, da der Empfänger den Wert sonst still in „Sonstiges“
-  umwandelt. Der normale Backup-Export enthält den ursprünglichen Wert.
+  Anker gesperrt, da ältere Empfänger den Wert sonst still in „Sonstiges“
+  umwandeln können. Der normale Backup-Export enthält den ursprünglichen Wert.
   Zur jetzt unterstützten Übernahme siehe den folgenden Fortschrittspunkt.
 - `test:unknown-categories` prüft DE/EN mit synthetischer Standort-Bridge,
   Prototypnamen und künftigen Werten, Liste, Archiv, Zielauswahl, Editor,
@@ -1687,8 +1687,8 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   Lokale Hydration erlaubt größere Strings; solche Exporte warnen weiterhin.
 - Das Datenmodell unterscheidet gespeicherte Strings von den bekannten
   Kategorieauswahlwerten. Beim Teilen wird zusätzlich geprüft, ob der Decoder
-  die Kategorie unverändert zurückgibt. Eingehende ältere Share-Codes können
-  unbekannte Kategorien weiterhin zu `other` normalisieren.
+  die Kategorie unverändert zurückgibt. Der folgende Fortschrittspunkt
+  ergänzt die Behandlung eingehender Codes.
 - Die Importvorschau erklärt auf Deutsch und Englisch, dass nicht unterstützte
   Zusatzfelder fehlen und das Original aufbewahrt werden soll. Der Import
   übernimmt weiterhin nur validierte bekannte Ankerfelder; Einstellungen,
@@ -1701,3 +1701,27 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   Importvorschau, Reload, Share-Sperre und das Weglassen eines beispielhaften
   unbekannten Felds. Weitere Backup-, Storage- und Share-Tests sind grün;
   keine echten Android-Dateien oder -Geräte wurden getestet.
+
+
+## Fortschritt: eingehende Share-Kategorien
+
+- Reproduziert: Codes mit unbekannten Kategorien wurden beim Einlesen still
+  nach `other` umgewandelt, darunter auch Prototypnamen. Der Decoder erhält
+  gültige Kategorie-Strings jetzt unverändert bis 10.000 UTF-16-Codeeinheiten.
+  Fehlende/null-Kategorien bleiben wie bisher `other`; falsche Typen und
+  längere Strings lehnt er ab statt sie umzudeuten. Andere Daten werden
+  weiterhin nach dem bestehenden WAIX1-Schema validiert und normalisiert.
+- App-Import über Link und manuelle Eingabe bewahrt den Wert; Home/Editor und
+  Landing-Vorschau zeigen für unbekannte Werte den sicheren DE/EN-Fallback.
+  Das Weiterteilen bleibt gesperrt, weil ältere Empfänger unbekannte Werte
+  normalisieren. Ältere App-Versionen und fremde Empfänger wurden nicht
+  aktualisiert; frühere Datenverluste werden nicht rückgängig gemacht.
+  WAIX1 ist kein vollständiges Backup: unbekannte Zusatzfelder werden nicht
+  übernommen, Medien fehlen; Quelle und Inhalt bleiben ungeprüft.
+- Unit- und SSR-Tests prüfen Prototypnamen, zukünftige und leere Werte,
+  Grenzgrößen sowie falsche Typen. Browserfixtures prüfen DE/EN-Link- und
+  manuelle Importe, Reload, Share-Sperre und Landing-Vorschau, auch mit
+  Produktionsbuild. Die Landing-Browserprüfung ist nicht Teil des kritischen
+  CI-Jobs; die SSR-Regression und App-Intakeprüfung sind es. `verify`, Builds
+  und weitere Share-/Backup-Tests liefen lokal grün. Echte Android-Deep-Links,
+  ältere Empfänger und ein Hosting-Deployment sind nicht damit nachgewiesen.

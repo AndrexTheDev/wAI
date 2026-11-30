@@ -268,7 +268,7 @@ test('sanitizeImportedAnchor rejects oversized or invalid input', () => {
   assert.equal(sanitizeImportedAnchor({ lat: 999, lng: 0 }), null);
   assert.equal(sanitizeImportedAnchor({ lat: 48.1, lng: 11.5, n: 'x'.repeat(500) }), null);
   const clean = sanitizeImportedAnchor({ lat: 48.1, lng: 11.5, cat: 'bogus', n: 'valid' });
-  assert.equal(clean?.cat, 'other');
+  assert.equal(clean?.cat, 'bogus');
   assert.equal(clean?.n, 'valid');
 });
 

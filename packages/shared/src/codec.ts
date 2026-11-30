@@ -8,7 +8,7 @@
  * dependency is needed. For photo-carrying "media packs" the app writes a JSON
  * file instead of a URL, so size is not an issue.
  */
-import type { Anchor, AnchorCategory, SharePayload } from './types';
+import type { Anchor, SharePayload } from './types';
 import { base64urlDecode, base64urlEncode } from './license';
 
 export const SHARE_PREFIX = 'WAIX1';
@@ -44,19 +44,9 @@ export function decodeSharePayload(code: string): SharePayload | null {
   }
 }
 
-const CATEGORIES: AnchorCategory[] = [
-  'car',
-  'tent',
-  'meeting',
-  'tool',
-  'entrance',
-  'nature',
-  'other',
-];
-
 export interface SharedAnchorData {
   n?: string;
-  cat?: AnchorCategory;
+  cat?: string;
   lat: number;
   lng: number;
   alt?: number;
@@ -97,8 +87,10 @@ export function sanitizeImportedAnchor(input: unknown): SharedAnchorData | null 
   for (const [value, limit] of [[data.n, 120], [data.note, 2000], [data.zone, 200]] as const) {
     if (value != null && (typeof value !== 'string' || value.length > limit)) return null;
   }
-  const category: AnchorCategory =
-    typeof data.cat === 'string' && CATEGORIES.includes(data.cat as AnchorCategory) ? data.cat as AnchorCategory : 'other';
+  // Keep future/legacy categories intact; never coerce malformed values.
+  // Match the backup import limit while retaining missing legacy categories.
+  if (data.cat != null && (typeof data.cat !== 'string' || data.cat.length > 10000)) return null;
+  const category = typeof data.cat === 'string' ? data.cat : 'other';
   return {
     n: typeof data.n === 'string' ? data.n : undefined,
     cat: category,

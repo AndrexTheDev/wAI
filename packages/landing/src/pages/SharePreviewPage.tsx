@@ -139,7 +139,9 @@ export function SharePreview({ code }: { code: string | null }) {
   }
 
   const name = anchor.n?.trim() || t('landing.sharePreview.untitled');
-  const category = t(`app.anchor.categories.${anchor.cat ?? 'other'}`);
+  const categoryValue = anchor.cat ?? 'other';
+  const knownCategory = Object.prototype.hasOwnProperty.call(CATEGORY_ICON, categoryValue);
+  const category = knownCategory ? t(`app.anchor.categories.${categoryValue}`) : t('app.anchor.unknownCategory');
   const intent = buildIntentLink(code, SITE);
   const appLink = buildAppLink(code);
 
@@ -147,7 +149,7 @@ export function SharePreview({ code }: { code: string | null }) {
     <main className="share">
       <div className="container share__inner">
         <p className="share__eyebrow">
-          <span aria-hidden="true">{CATEGORY_ICON[anchor.cat ?? 'other']}</span> {t('landing.sharePreview.eyebrow')}
+          <span aria-hidden="true">{knownCategory ? CATEGORY_ICON[categoryValue as AnchorCategory] : CATEGORY_ICON.other}</span> {t('landing.sharePreview.eyebrow')}
         </p>
         <h1 className="share__title">{name}</h1>
         <p className="share__meta">

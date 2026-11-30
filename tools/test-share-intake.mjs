@@ -81,6 +81,55 @@ try {
     await context.close();
     console.log('✔ manual share rejects malformed/oversized input and preserves distinct notes');
   }
+  // External codes may contain newer category strings. Exercise both intake
+  // paths against independent local stores and verify reload + onward sharing.
+  for (const locale of ['de', 'en']) {
+    const labels = locale === 'de'
+      ? { unknown: 'Unbekannte Kategorie', share: 'Teilen', import: 'Importieren', blocked: 'Diese Kategorie kann nicht unverändert geteilt werden', invalid: 'Dieser Code ist kein gültiger wAI-Anker.' }
+      : { unknown: 'Unknown category', share: 'Share', import: 'Import', blocked: 'This category cannot be shared unchanged', invalid: 'This is not a valid wAI anchor.' };
+    for (const mode of ['link', 'manual']) {
+      const initial = { id:'initial', name:'Initial anchor', category:'car', lat:48, lng:11, source:'demo', createdAt:1, updatedAt:1, photos:[], voices:[], favorite:false, archived:false, trail:[] };
+      const context = await browser.newContext({viewport:{width:412,height:900}});
+      await context.addInitScript(({locale,initial}) => {
+        if (sessionStorage.getItem('incoming-category-fixture')) return;
+        sessionStorage.setItem('incoming-category-fixture','yes');
+        localStorage.setItem('wai.v1.settings',JSON.stringify({locale,onboardingDone:true}));
+        localStorage.setItem('wai.v1.anchors',JSON.stringify([initial]));
+      }, {locale,initial});
+      const page=await context.newPage(), errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      const incoming=code({n:'Future shared',cat: mode === 'link' ? '__proto__' : 'constructor',lat:49,lng:12,t:10000});
+      await page.goto(mode === 'link' ? base+'#'+incoming : base);
+      if (mode === 'manual') {
+        await page.locator('.anchor-card__tap').first().click();
+        await page.locator('.sheet').getByRole('button',{name:labels.share,exact:true}).click();
+        const sheet=page.locator('.sheet');
+        const input=sheet.locator('textarea');
+        const malformed=code({n:'Bad category',cat:{},lat:49,lng:12});
+        await input.fill(malformed);
+        await sheet.getByRole('button',{name:labels.import,exact:true}).click();
+        await page.getByText(labels.invalid,{exact:true}).last().waitFor();
+        assert.equal(await input.inputValue(),malformed, 'invalid input remains available');
+        assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('wai.v1.anchors'))).length,1);
+        await input.fill(incoming);
+        await sheet.getByRole('button',{name:labels.import,exact:true}).click();
+        await sheet.waitFor({state:'detached'});
+      }
+      await page.getByText('Future shared',{exact:true}).first().waitFor();
+      await page.getByText(labels.unknown,{exact:true}).first().waitFor();
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('wai.v1.anchors') || '[]').length === 2);
+      assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('wai.v1.anchors'))).find(a=>a.name==='Future shared').category, mode === 'link' ? '__proto__' : 'constructor');
+      if (mode === 'link') assert.equal(new URL(page.url()).hash,'');
+      await page.reload();
+      const card=page.locator('.anchor-card').filter({hasText:'Future shared'});
+      await card.locator('.anchor-card__tap').click();
+      await page.locator('.sheet').getByRole('button',{name:labels.share,exact:true}).click();
+      await page.locator('.sheet').getByText(labels.blocked,{exact:false}).waitFor();
+      assert.deepEqual(errors,[]);
+      await context.close();
+      console.log(`✔ ${locale} ${mode}: unknown incoming category preserved and unsafe onward sharing blocked`);
+    }
+  }
   for (const delayLaunch of [false, true]) {
     const context = await browser.newContext({ viewport: { width: 412, height: 900 } });
     const incoming = code({ n: 'Native shared', lat: 50, lng: 8 });

@@ -39,3 +39,15 @@ test('valid legacy and Unicode share codes still round-trip and normalize text',
   assert.equal(decoded?.a.cat, 'other');
   assert.equal(extractShareCode(`https://example.invalid/a/?code=${encodeURIComponent(code)}`), code);
 });
+
+test('unknown share categories are retained, not silently changed; malformed categories are rejected', () => {
+  for (const cat of ['__proto__', 'constructor', 'toString', 'future.category', '', 'x'.repeat(10000)]) {
+    const code = encodeSharePayload({ v: 1, a: { lat: 1, lng: 2, cat } });
+    assert.equal(decodeSharePayload(code)?.a.cat, cat);
+  }
+  for (const cat of [123, false, {}, ['car'], 'x'.repeat(10001)]) {
+    const code = raw(JSON.stringify({ v: 1, a: { lat: 1, lng: 2, cat } }));
+    assert.equal(decodeSharePayload(code), null);
+  }
+  assert.equal(sanitizeImportedAnchor({ lat: 1, lng: 2, cat: null })?.cat, 'other');
+});
