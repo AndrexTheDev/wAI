@@ -1664,16 +1664,40 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   verändert. Im Editor wird dies erklärt; nur eine bewusste Kategorieauswahl
   und das Speichern ersetzt ihn. Share-Code/Link/Datei bleiben für solche
   Anker gesperrt, da der Empfänger den Wert sonst still in „Sonstiges“
-  umwandelt. Der normale Backup-Export enthält den ursprünglichen Wert; ein
-  Backup mit unbekannter Kategorie ist derzeit nicht regulär importierbar
-  und wird bei der Exportvorprüfung als nicht geeignet gemeldet.
+  umwandelt. Der normale Backup-Export enthält den ursprünglichen Wert.
+  Zur jetzt unterstützten Übernahme siehe den folgenden Fortschrittspunkt.
 - `test:unknown-categories` prüft DE/EN mit synthetischer Standort-Bridge,
   Prototypnamen und künftigen Werten, Liste, Archiv, Zielauswahl, Editor,
   Reload, Share-Sperre und ausdrücklicher Umstellung. Die kritische
   Browser-CI umfasst damit 24 Skripte. Zugehörige Speicher-/Share-/UI-Tests
   bestanden. Ein anderer UI-Test lief einmal beim Klick in einen Timeout und
   bestand isoliert; das Risiko gelegentlicher Browser-Testflakiness bleibt.
-- Der vorige Draft-Stand `9c2a81a` hat die GitHub-PR-CI einschließlich
+- Der Draft-Stand `bd169c4` hat die GitHub-PR-CI einschließlich
   Browser-Suite, Android-Build, Layout und Trefferflächen bestanden. Der neue
   Stand braucht erneut CI und Review. Simulatorprüfungen sind kein Nachweis
   für echte Android-Geräte, Persistenz bei Prozessabbruch oder Release-Reife.
+
+
+## Fortschritt: Backup-Übernahme unbekannter Kategorien
+
+- Backup- und Rohdaten-Import akzeptieren nun Kategorie-Strings bis 10.000
+  UTF-16-Codeeinheiten (auch leere und Prototypnamen) und erhalten sie
+  unverändert. Fehlende/null-Werte behalten die bisherige `other`-Vorgabe;
+  falsche Typen und längere Werte werden weiterhin als gesamte Datei abgelehnt.
+  Lokale Hydration erlaubt größere Strings; solche Exporte warnen weiterhin.
+- Das Datenmodell unterscheidet gespeicherte Strings von den bekannten
+  Kategorieauswahlwerten. Beim Teilen wird zusätzlich geprüft, ob der Decoder
+  die Kategorie unverändert zurückgibt. Eingehende ältere Share-Codes können
+  unbekannte Kategorien weiterhin zu `other` normalisieren.
+- Die Importvorschau erklärt auf Deutsch und Englisch, dass nicht unterstützte
+  Zusatzfelder fehlen und das Original aufbewahrt werden soll. Der Import
+  übernimmt weiterhin nur validierte bekannte Ankerfelder; Einstellungen,
+  Lizenz, native Mediendateien und Benachrichtigungsplanung bleiben außen vor.
+  Ein unbekannter Kategorie-String bedeutet keine vollständige Kompatibilität
+  zu anderen Versionen. Andere inkompatible Felder können die gesamte Datei
+  ablehnen; ein erfolgreicher Import garantiert keine Persistenz.
+- Unit-Tests decken Backup und Rohdaten, Grenzfälle und ungültige Typen ab.
+  Browserfixtures prüfen DE/EN-Export in einen unabhängigen Speicher,
+  Importvorschau, Reload, Share-Sperre und das Weglassen eines beispielhaften
+  unbekannten Felds. Weitere Backup-, Storage- und Share-Tests sind grün;
+  keine echten Android-Dateien oder -Geräte wurden getestet.

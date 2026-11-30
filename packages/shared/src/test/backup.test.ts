@@ -202,3 +202,19 @@ test('legacy photo direction metadata is retained without asserting its accuracy
   const recovery = JSON.stringify({ format: 'wAI-raw-recovery', version: 1, unavailable: 0, entries: [{ key: 'anchors', raw: JSON.stringify([{ ...anchor, photos: [photo] }]) }] });
   assert.equal(parseAnchorFile(recovery).anchors[0].photos[0].heading, 225);
 });
+
+test('backup and recovery preserve unknown category strings without weakening other validation', () => {
+  for (const category of ['__proto__', 'constructor', 'toString', 'future.category', '']) {
+    const item = { ...anchor, category };
+    const raw = backup([item]);
+    assert.equal(assessBackupExport(raw), 'eligible');
+    assert.equal(parseBackup(raw).anchors[0].category, category);
+    const recovery = JSON.stringify({ format: 'wAI-raw-recovery', version: 1, unavailable: 0,
+      entries: [{ key: 'anchors', raw: JSON.stringify([item]) }] });
+    assert.equal(parseAnchorFile(recovery).anchors[0].category, category);
+  }
+  for (const category of [false, 1, {}, 'x'.repeat(10001)]) {
+    assert.throws(() => parseBackup(backup([{ ...anchor, category }])));
+  }
+  assert.equal(parseBackup(backup([{ ...anchor, category: undefined }])).anchors[0].category, 'other');
+});

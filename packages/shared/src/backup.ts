@@ -1,4 +1,4 @@
-import type { Anchor, AnchorCategory, GeoFix, ParkingReminderState, PastePoint, PhotoRef, VoiceRef } from './types';
+import type { Anchor, GeoFix, ParkingReminderState, PastePoint, PhotoRef, VoiceRef } from './types';
 
 /** Caps apply to imports; existing local data is never deleted to satisfy them. */
 export const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
@@ -6,7 +6,6 @@ const MAX_ANCHORS = 5000;
 const MAX_MEDIA = 500;
 const MAX_TRAIL = 50000;
 const MAX_MEDIA_CHARS = 12 * 1024 * 1024;
-const categories: readonly AnchorCategory[] = ['car', 'tent', 'meeting', 'tool', 'entrance', 'nature', 'other'];
 const sources: readonly GeoFix['source'][] = ['gps', 'network', 'device', 'device-coarse', 'dead-reckoning', 'manual', 'demo', 'import'];
 const reminderStates: readonly ParkingReminderState[] = ['idle', 'scheduled', 'fired', 'dismissed'];
 
@@ -134,7 +133,8 @@ export function parseBackup(raw: string): ParsedBackup {
     return {
       id,
       name: text(a.name, 10000, true) ?? '',
-      category: oneOf(a.category ?? 'other', categories),
+      // Preserve future/legacy strings without allowing unbounded imported input.
+      category: text(a.category ?? 'other', 10000, true)!,
       lat: number(a.lat, -90, 90)!,
       lng: number(a.lng, -180, 180)!,
       altitude: number(a.altitude, -100000, 100000, true),

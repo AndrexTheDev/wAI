@@ -41,7 +41,7 @@ const FLOOR_PRESETS = ['−3', '−2', '−1', 'EG', '1', '2', '3'];
 
 interface DraftState {
   name: string;
-  category: AnchorCategory;
+  category: string;
   note: string;
   zone: string;
   floorLabel: string;

@@ -104,7 +104,7 @@ export function HomeScreen({
   const limitReached = plan === 'free' && activeAnchors.length >= limits.activeAnchors;
 
   const categoryCounts = useMemo(() => {
-    const map = new Map<AnchorCategory, number>();
+    const map = new Map<string, number>();
     for (const anchor of anchors) map.set(anchor.category, (map.get(anchor.category) ?? 0) + 1);
     return map;
   }, [anchors]);

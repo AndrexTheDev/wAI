@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Synthetic legacy/future categories, including JavaScript prototype names. */
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 const url = process.argv[2] ?? 'http://127.0.0.1:5175/';
 const browser = await chromium.launch({ ...(process.env.WAI_CHROMIUM ? { executablePath: process.env.WAI_CHROMIUM } : {}), args: ['--no-sandbox','--disable-dev-shm-usage'] });
@@ -65,5 +66,60 @@ try {
   assert.deepEqual(errors,[]);
   await ctx.close();
   console.log(`✔ ${locale}: unknown category names remain editable and preserved; unsafe sharing is blocked`);
+ }
+ // Download a real export, then import into an independent empty browser store.
+ // Unsupported future fields are not reconstructed; the preview must warn.
+ for (const locale of ['de', 'en']) {
+  const labels = locale === 'de'
+   ? { settings:'Einstellungen', export:'Daten exportieren', import:'Daten importieren', action:'Anker übernehmen', scope:'keine unbekannten Zusatzfelder', unknown:'Unbekannte Kategorie' }
+   : { settings:'Settings', export:'Export data', import:'Import data', action:'Import anchors', scope:'not unknown extra fields', unknown:'Unknown category' };
+  const source = await browser.newContext({acceptDownloads:true, viewport:{width:412,height:900}});
+  await source.addInitScript(({locale, anchors})=>{
+   if (sessionStorage.getItem('backup-category-fixture')) return;
+   sessionStorage.setItem('backup-category-fixture','yes');
+   localStorage.setItem('wai.v1.settings', JSON.stringify({locale,onboardingDone:true}));
+   localStorage.setItem('wai.v1.anchors',JSON.stringify(anchors));
+  }, {locale, anchors: [{...anchors[0], futureField:'unrecognized'}]});
+  const page = await source.newPage(), errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(url);
+  await page.locator('.tabbar').getByRole('button',{name:labels.settings,exact:true}).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button',{name:labels.export,exact:true}).click();
+  const bytes = await readFile(await (await download).path());
+  assert.equal(JSON.parse(bytes).anchors[0].category,'__proto__');
+  assert.equal(JSON.parse(bytes).anchors[0].futureField,'unrecognized');
+  assert.equal(await page.getByRole('alertdialog').count(),0);
+  const destination = await browser.newContext({viewport:{width:412,height:900}});
+  await destination.addInitScript(({locale})=>{
+   if (sessionStorage.getItem('backup-empty-fixture')) return;
+   sessionStorage.setItem('backup-empty-fixture','yes');
+   localStorage.setItem('wai.v1.settings',JSON.stringify({locale,onboardingDone:true}));
+   localStorage.setItem('wai.v1.anchors','[]');
+  }, {locale});
+  const target=await destination.newPage();
+  target.on('pageerror',e=>errors.push(e.message));
+  await target.goto(url);
+  await target.locator('.tabbar').getByRole('button',{name:labels.settings,exact:true}).click();
+  const chooser=target.waitForEvent('filechooser');
+  await target.getByRole('button',{name:labels.import,exact:true}).click();
+  await (await chooser).setFiles({name:'backup.json',mimeType:'application/json',buffer:bytes});
+  const dialog=target.getByRole('alertdialog');
+  await dialog.getByText(labels.scope,{exact:false}).waitFor();
+  await dialog.getByRole('button',{name:labels.action,exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  await target.waitForFunction(()=>JSON.parse(localStorage.getItem('wai.v1.anchors') || '[]').length===1);
+  await target.reload();
+  await target.locator('.tabbar button').first().click();
+  await target.getByText(labels.unknown,{exact:true}).waitFor();
+  const restored=JSON.parse(await target.evaluate(()=>localStorage.getItem('wai.v1.anchors')))[0];
+  assert.equal(restored.category,'__proto__');
+  assert.equal(restored.futureField,undefined);
+  await target.locator('.anchor-card__tap').click();
+  await target.locator('.sheet').getByRole('button',{name:text[locale].share,exact:true}).click();
+  await target.locator('.sheet').getByText(text[locale].shareError,{exact:false}).waitFor();
+  assert.deepEqual(errors,[]);
+  await source.close(); await destination.close();
+  console.log(`✔ ${locale}: export and import preserve an unknown category across independent stores and reload`);
  }
 } finally {await browser.close();}

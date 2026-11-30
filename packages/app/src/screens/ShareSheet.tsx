@@ -48,7 +48,7 @@ export function ShareSheet({
   // Reject an unusable or silently truncated export instead of showing a code
   // that the recipient cannot import unchanged.
   const validCode = useMemo(() => {
-    if (!anchor || !isKnownCategory(anchor.category) || !decodeSharePayload(code)) return false;
+    if (!anchor || !isKnownCategory(anchor.category) || decodeSharePayload(code)?.a.cat !== anchor.category) return false;
     return anchor.name.length <= 120 && (!includeNote || ((anchor.note?.length ?? 0) <= 2000 && (anchor.zone?.length ?? 0) <= 200));
   }, [anchor, code, includeNote]);
   /**

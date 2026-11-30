@@ -54,7 +54,8 @@ export interface PastePoint {
 export interface Anchor {
   id: string;
   name: string;
-  category: AnchorCategory;
+  /** Stored values can originate in another version; UI choices use AnchorCategory. */
+  category: string;
   lat: number;
   lng: number;
   altitude?: number;
@@ -85,7 +86,7 @@ export interface SharePayload {
   v: 1;
   a: {
     n?: string;
-    cat?: AnchorCategory;
+    cat?: string;
     lat: number;
     lng: number;
     alt?: number;
