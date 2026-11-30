@@ -757,7 +757,7 @@ export const en: Widen<GermanDictionary> = {
       proximity: 'Getting-closer signal',
       proximityPro: 'Getting-closer feedback is a Pro feature.',
       proximityLevel: 'Signal strength',
-      proximityPaused: 'Proximity signals paused: suitable source labels and reported accuracies above 0 and at most 8 m are required. Older GPS/network labels, approximate permission and manual or shared anchors are not sufficient. Creating a new anchor at the original location with precise permission may help; proximity remains uncertain.',
+      proximityPaused: 'Arrival display and proximity signals paused: suitable source labels and reported accuracies above 0 and at most 8 m are required. Older GPS/network labels, approximate permission and manual or link-shared anchors are not sufficient. Creating a new anchor at the original location with precise permission may help; proximity remains uncertain.',
       compassHint: 'Hold the phone flat and move it in a figure eight if the arrow jumps.',
       headingLow: 'Compass inaccurate – please calibrate',
       farTitle: 'This anchor is {distance} away',

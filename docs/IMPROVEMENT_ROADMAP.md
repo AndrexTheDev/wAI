@@ -1779,13 +1779,19 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   Freigabe kann helfen, sofern auch die Genauigkeit ausreicht.
   Auch für Richtung gilt die Genauigkeit bei ungeeigneter Quellenkombination
   als unbekannt; eine mögliche Richtung bleibt mit Warnung sichtbar. DE/EN-
-  Hinweise erklären die Pause und die eingeschränkte Aussage. Die gespeicherten
-  Werte werden weder gelöscht noch automatisch geändert.
+  Hinweise erklären die Pause und die eingeschränkte Aussage. Da auch die
+  Ankunftsanzeige unabhängig vom Pro-Schalter ausgesetzt wird, erscheint der
+  Hinweis nun im Free-Tarif und bei ausgeschaltetem Näherungssignal ebenfalls
+  sichtbar oberhalb der Ansichten. Die gespeicherten Werte werden weder gelöscht
+  noch automatisch geändert.
 - Unit-Tests decken beide Seiten, Prototypnamen, fehlende/ungültige Quellen,
   Demo-/Echt-Mischung und bekannte Quellen ab. Browserfixtures prüfen DE/EN mit
-  synthetischen GPS-/Haptik- und Audio-APIs, auch Reload und unveränderte
-  Daten. Zugehörige Sensor-, Standort-, Backup- und Suchtests, `verify` und
-  Webbuilds und die kritische synthetische Browser-Suite bestanden lokal. Die
+  synthetischen Standort-/Haptik- und Audio-APIs, auch Reload und unveränderte
+  Daten. Ein negativer Browsertest reproduzierte den zuvor fehlenden Hinweis
+  im Free-Tarif; weitere DE/EN-Fälle prüfen Free, ausgeschaltetes Pro-Signal,
+  Kartenansicht und das Verschwinden des Hinweises nach geeigneten Messwerten.
+  Zugehörige Sensor-, Standort-, Backup- und Suchtests, `verify`, Webbuilds und
+  die kritische synthetische Browser-Suite bestanden lokal. Die
   Quellenangabe und Genauigkeit sind nicht unabhängig überprüft (auch importierte
   Backup-Werte können `device` angeben) und bleiben Heuristiken; keine Nähe-,
   Positions- oder Richtungsgarantie, kein echter Android-Gerätetest.

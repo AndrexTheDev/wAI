@@ -755,7 +755,7 @@ export const de = {
       proximity: 'Näher-dran-Signal',
       proximityPro: 'Näher-dran-Feedback ist eine Pro-Funktion.',
       proximityLevel: 'Signalstärke',
-      proximityPaused: 'Näherungssignale pausiert: Benötigt werden geeignete Quellenangaben und gemeldete Genauigkeiten über 0 bis höchstens 8 m. Ältere GPS-/Netzwerkangaben, grobe Freigabe und manuelle oder geteilte Anker reichen nicht aus. Am ursprünglichen Ort kann ein neuer Anker mit präziser Freigabe helfen; Nähe bleibt ungewiss.',
+      proximityPaused: 'Ankunftsanzeige und Näherungssignale pausiert: Benötigt werden geeignete Quellenangaben und gemeldete Genauigkeiten über 0 bis höchstens 8 m. Ältere GPS-/Netzwerkangaben, grobe Freigabe sowie manuelle oder per Link geteilte Anker reichen nicht aus. Am ursprünglichen Ort kann ein neuer Anker mit präziser Freigabe helfen; Nähe bleibt ungewiss.',
       compassHint: 'Halte das Handy flach und bewege es in einer Acht, wenn der Pfeil springt.',
       headingLow: 'Kompass ungenau – bitte kalibrieren',
       farTitle: 'Der Anker liegt {distance} entfernt',

@@ -9,17 +9,19 @@ try {
   const scenarios = [
     { accuracy:4, source:'device', eligible:true }, { accuracy:null, source:'device', eligible:false },
     ...['future-source', '__proto__', null, 'gps', 'network', 'manual', 'import', 'demo'].map(source => ({accuracy:4, source, eligible:false})),
+    { accuracy:4, source:'gps', eligible:false, free:true },
+    { accuracy:4, source:'gps', eligible:false, feedbackOff:true },
   ];
-  for (const locale of ['de', 'en']) for (const {accuracy:anchorAccuracy, source:anchorSource, eligible} of scenarios) {
+  for (const locale of ['de', 'en']) for (const {accuracy:anchorAccuracy, source:anchorSource, eligible, free = false, feedbackOff = false} of scenarios) {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' });
     await installTestIssuer(context);
-    await context.addInitScript(({ locale, anchorAccuracy, anchorSource, testPro }) => {
+    await context.addInitScript(({ locale, anchorAccuracy, anchorSource, testPro, free, feedbackOff }) => {
       const anchor = { id: 'proximity', name: 'Near fixture', category: 'other', lat: 48.1, lng: 11.5, source: anchorSource, createdAt: 10000, updatedAt: 10000, ...(anchorAccuracy === null ? {} : { accuracy: anchorAccuracy }), photos: [], voices: [], favorite: false, archived: false };
       if (!sessionStorage.getItem('proximity-fixture')) {
         sessionStorage.setItem('proximity-fixture', 'yes');
-        localStorage.setItem('wai.v1.settings', JSON.stringify({ locale, onboardingDone: true, proximityFeedback: true, hapticsOnly: false }));
+        localStorage.setItem('wai.v1.settings', JSON.stringify({ locale, onboardingDone: true, proximityFeedback: !feedbackOff, hapticsOnly: false }));
         localStorage.setItem('wai.v1.anchors', JSON.stringify([anchor]));
-        localStorage.setItem('wai.v1.license', JSON.stringify(testPro));
+        if (!free) localStorage.setItem('wai.v1.license', JSON.stringify(testPro));
       }
       window.proximityFixture = { watches: [], haptics: [], beeps: 0, timestamp: Date.now() - 1500 };
       window.AudioContext = class {
@@ -48,14 +50,14 @@ try {
           return String(window.proximityFixture.watches.length);
         },
       };
-    }, { locale, anchorAccuracy, anchorSource, testPro });
+    }, { locale, anchorAccuracy, anchorSource, testPro, free, feedbackOff });
     const page = await context.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(url);
     await page.locator('html[data-proximity-watch=ready]').waitFor();
     await page.getByText(locale === 'de' ? 'Standort aktiv' : 'Location active', { exact: true }).waitFor();
     await page.locator('.tabbar').getByRole('button', { name: locale === 'de' ? 'Finden' : 'Find', exact: true }).click();
-    await page.getByText(locale === 'de' ? 'Näherungssignale pausiert' : 'Proximity signals paused', { exact: false }).waitFor({ timeout: 5000 });
+    await page.getByText(locale === 'de' ? 'Ankunftsanzeige und Näherungssignale pausiert' : 'Arrival display and proximity signals paused', { exact: false }).waitFor({ timeout: 5000 });
     assert.equal(await page.locator('.guide__compass--tier0').count(), 1);
     assert.equal(await page.locator('.arrived-card').count(), 0);
     const emissions = await page.evaluate(() => window.proximityFixture);
@@ -74,6 +76,7 @@ try {
     await page.evaluate(() => { const f = window.proximityFixture; f.timestamp += 400; for (const cb of f.watches) cb({ timestamp: f.timestamp, coords: { latitude: 48.10002, longitude: 11.5, accuracy: 4 } }); });
     if (eligible) {
       await page.locator('.arrived-card').waitFor();
+      assert.equal(await page.getByText(locale === 'de' ? 'Ankunftsanzeige und Näherungssignale pausiert' : 'Arrival display and proximity signals paused', { exact: false }).count(), 0, 'pause notice clears on recovery');
       const signal = await page.evaluate(() => window.proximityFixture);
       assert.ok(signal.beeps > 0, 'eligible near position produces signal');
       assert.ok(signal.haptics.some(x => x.method === 'notification'));
@@ -83,20 +86,28 @@ try {
       await page.locator('.guide__compass--tier2').waitFor();
       assert.equal(await page.getByText(locale === 'de' ? 'Genauigkeitsbereiche überlappen' : 'Accuracy ranges overlap', { exact: false }).count(), 0);
     } else {
-      await page.getByText(locale === 'de' ? 'Näherungssignale pausiert' : 'Proximity signals paused', { exact: false }).waitFor();
+      await page.getByText(locale === 'de' ? 'Ankunftsanzeige und Näherungssignale pausiert' : 'Arrival display and proximity signals paused', { exact: false }).waitFor();
       assert.equal((await page.evaluate(() => window.proximityFixture.beeps)), 0, 'unknown anchor accuracy keeps feedback paused');
+    }
+    if (free || feedbackOff) {
+      const switcher = page.getByRole('switch', { name: locale === 'de' ? 'Näher-dran-Signal' : 'Getting-closer signal' });
+      assert.equal(await switcher.getAttribute('aria-checked'), 'false');
+      if (free) {
+        await page.getByRole('tab', { name: locale === 'de' ? 'Karte' : 'Map' }).click();
+        await page.getByText(locale === 'de' ? 'Ankunftsanzeige und Näherungssignale pausiert' : 'Arrival display and proximity signals paused', { exact: false }).waitFor();
+      }
     }
     assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('wai.v1.anchors')))[0].source, anchorSource, 'source is not rewritten');
     if (anchorSource === 'future-source' || anchorSource === null) {
       await page.reload();
       await page.locator('html[data-proximity-watch=ready]').waitFor();
       await page.locator('.tabbar').getByRole('button', { name: locale === 'de' ? 'Finden' : 'Find', exact: true }).click();
-      await page.getByText(locale === 'de' ? 'Näherungssignale pausiert' : 'Proximity signals paused', { exact: false }).waitFor();
+      await page.getByText(locale === 'de' ? 'Ankunftsanzeige und Näherungssignale pausiert' : 'Arrival display and proximity signals paused', { exact: false }).waitFor();
       assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('wai.v1.anchors')))[0].source, anchorSource);
       assert.equal(await page.locator('.arrived-card').count(), 0);
     }
     assert.deepEqual(errors, []);
     await context.close();
-    console.log(`✔ ${locale}: ${eligible ? 'inaccurate fix, overlap and recovery' : `paused for accuracy ${anchorAccuracy} and source ${anchorSource}`}`);
+    console.log(`✔ ${locale}: ${eligible ? 'inaccurate fix, overlap and recovery' : `paused for accuracy ${anchorAccuracy}, source ${anchorSource}${free ? ', free' : feedbackOff ? ', feedback off' : ''}`}`);
   }
 } finally { await browser.close(); }
