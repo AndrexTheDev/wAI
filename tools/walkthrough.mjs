@@ -559,7 +559,7 @@ async function journeyShare() {
   await page.waitForTimeout(400);
   await tap(page, ['Teilen', 'Share']);
   await page.waitForTimeout(500);
-  const { text } = await step(page, 'Teilen', { expect: ['Kein Server'] });
+  const { text } = await step(page, 'Teilen', { expect: ['nicht verschlüsselt', 'Koordinaten'] });
   if (!/WAIX1\./.test(text)) issues.push({ view: 'Teilen', findings: ['kein teilbarer Code sichtbar'], text });
   await context.close();
 }
