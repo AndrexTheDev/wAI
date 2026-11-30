@@ -1759,3 +1759,26 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   Alte Reportdateien werden vor der Messung entfernt, damit ein Abbruch keine
   veralteten Reports als neue Ergebnisse ausgibt. Der Nutzer-Workflow läuft
   künftig auch bei einschlägigen PRs. Ein CI-Unit-Test schützt diese Regeln.
+
+## Fortschritt: Herkunftsangaben bei Näherung
+
+- Reproduziert: Lokale Hydration bewahrt aus Kompatibilitätsgründen auch fehlende
+  oder unbekannte Quelltexte. Bei einer kleinen gespeicherten Genauigkeitszahl
+  wurden diese Anker bisher trotzdem wie eine geeignete Messung behandelt und
+  konnten eine Ankunftsanzeige samt Näherungsfeedback auslösen.
+- Näherungssignale und Ankunftsanzeige verlangen nun eine geeignete gemeldete
+  Quellenkombination: `gps`, `network` oder `device` auf beiden Seiten; zwei
+  Demo-Punkte sind nur in Kombination miteinander zulässig. Grobe Berechtigung,
+  Schrittschätzung sowie unbekannte, manuelle und `import`-Quellen pausieren
+  weiterhin bzw. nun ebenfalls. Die bisherige 8-m-Genauigkeitsgrenze bleibt.
+  Auch für Richtung gilt die Genauigkeit bei ungeeigneter Quellenkombination
+  als unbekannt; eine mögliche Richtung bleibt mit Warnung sichtbar. DE/EN-
+  Hinweise erklären die Pause und die eingeschränkte Aussage. Die gespeicherten
+  Werte werden weder gelöscht noch automatisch geändert.
+- Unit-Tests decken beide Seiten, Prototypnamen, fehlende/ungültige Quellen,
+  Demo-/Echt-Mischung und bekannte Quellen ab. Browserfixtures prüfen DE/EN mit
+  synthetischen GPS-/Haptik- und Audio-APIs, auch Reload und unveränderte
+  Daten. Zugehörige Sensor-, Standort-, Backup- und Suchtests, `verify` und
+  Webbuilds bestanden lokal. Die Quellenangabe und Genauigkeit sind nicht
+  unabhängig überprüft und bleiben Heuristiken; keine Nähe-, Positions- oder
+  Richtungsgarantie, kein echter Android-Gerätetest.

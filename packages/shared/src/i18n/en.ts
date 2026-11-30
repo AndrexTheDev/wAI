@@ -757,7 +757,7 @@ export const en: Widen<GermanDictionary> = {
       proximity: 'Getting-closer signal',
       proximityPro: 'Getting-closer feedback is a Pro feature.',
       proximityLevel: 'Signal strength',
-      proximityPaused: 'Proximity signals paused: the location and anchor need reported accuracy above 0 and at most 8 m; approximate permission and step estimates are excluded. Even then, proximity is not guaranteed.',
+      proximityPaused: 'Proximity signals paused: the location and anchor need a suitable reported source and accuracy above 0 and at most 8 m. Approximate permission, step estimates and unknown, manual or shared sources are excluded. Even then, proximity is not guaranteed.',
       compassHint: 'Hold the phone flat and move it in a figure eight if the arrow jumps.',
       headingLow: 'Compass inaccurate – please calibrate',
       farTitle: 'This anchor is {distance} away',
@@ -779,7 +779,7 @@ export const en: Widen<GermanDictionary> = {
       bearingUndefined: 'No unambiguous target bearing can be calculated from these coordinates. Distance and position are approximate; no direction arrow is shown.',
       bearingShort: 'No unambiguous target bearing',
       bearingOverlap: 'Accuracy ranges overlap: a direction cannot be meaningfully distinguished. The arrow and target bearing are hidden; these values are only estimates.',
-      bearingAccuracyUnknown: 'Accuracy for the location or anchor is unknown. Any direction shown may be far off.',
+      bearingAccuracyUnknown: 'The source or accuracy of the location or anchor is unknown or not comparable. Any direction shown may be far off.',
       unsupported: 'No reliable compass heading is available. Approximate distance and target bearing remain visible, but no direction arrow is shown.',
     },
     map: {

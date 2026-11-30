@@ -755,7 +755,7 @@ export const de = {
       proximity: 'Näher-dran-Signal',
       proximityPro: 'Näher-dran-Feedback ist eine Pro-Funktion.',
       proximityLevel: 'Signalstärke',
-      proximityPaused: 'Näherungssignale pausiert: Standort und Anker benötigen eine gemeldete Genauigkeit über 0 bis höchstens 8 m; grobe Freigabe und Schrittschätzung sind ausgeschlossen. Auch dann ist Nähe nicht garantiert.',
+      proximityPaused: 'Näherungssignale pausiert: Standort und Anker benötigen eine geeignete Quellenangabe und eine gemeldete Genauigkeit über 0 bis höchstens 8 m. Grobe Freigabe, Schrittschätzung sowie unbekannte, manuelle und geteilte Quellen sind ausgeschlossen. Auch dann ist Nähe nicht garantiert.',
       compassHint: 'Halte das Handy flach und bewege es in einer Acht, wenn der Pfeil springt.',
       headingLow: 'Kompass ungenau – bitte kalibrieren',
       farTitle: 'Der Anker liegt {distance} entfernt',
@@ -777,7 +777,7 @@ export const de = {
       bearingUndefined: 'Keine eindeutige Zielpeilung für diese Koordinaten berechenbar. Entfernung und Position sind nur Näherungen; ein Richtungspfeil wird nicht angezeigt.',
       bearingShort: 'Keine eindeutige Zielpeilung',
       bearingOverlap: 'Genauigkeitsbereiche überlappen: Eine Richtung ist daraus nicht sinnvoll unterscheidbar. Der Pfeil und die Zielpeilung werden ausgeblendet; die Angaben sind nur Schätzungen.',
-      bearingAccuracyUnknown: 'Genauigkeit für Standort oder Anker unbekannt. Eine angezeigte Richtung kann stark abweichen.',
+      bearingAccuracyUnknown: 'Herkunft oder Genauigkeit von Standort oder Anker ist unbekannt oder nicht vergleichbar. Eine angezeigte Richtung kann stark abweichen.',
       unsupported: 'Keine verlässliche Kompassrichtung verfügbar. Entfernung und Zielpeilung sind weiterhin ungefähr sichtbar; ein Richtungspfeil wird nicht angezeigt.',
     },
     map: {
