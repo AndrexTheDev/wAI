@@ -44,7 +44,7 @@ const SHOTS = [
      * im Bild ist also 30–40 m. Eine feste Zahl („38 m") wäre eine Behauptung,
      * die das Bild daneben widerlegt.
      */
-    caption: { de: 'Drei Ebenen unter dir', en: 'Three levels below you' },
+    caption: { de: 'Richtung und Entfernung', en: 'Direction and distance' },
     // Die Auto-Kachel steht über der Liste; ihr Knopf führt zum Kompass.
     steps: [['Zum Auto', 'To the car']],
     // Was muss zu sehen sein? Sonst ist „Screenshot sieht gut aus" kein Kriterium.
@@ -92,7 +92,7 @@ const SHOTS = [
   },
   {
     slug: '05-share',
-    caption: { de: 'Teilen ohne Server', en: 'Share without a server' },
+    caption: { de: 'Anker per Code teilen', en: 'Share an anchor by code' },
     // Teilen liegt im Editor eines Ankers – nicht im Find-Bildschirm.
     steps: [
       { within: 'Wegkreuzung', selector: '.anchor-card__tap' },
@@ -102,7 +102,7 @@ const SHOTS = [
   },
   {
     slug: '06-timer',
-    caption: { de: 'Bevor das Ticket abläuft', en: 'Before the ticket expires' },
+    caption: { de: 'Parkzeit im Blick', en: 'Parking time at a glance' },
     // Der Timer-Knopf sitzt auf der Auto-Kachel oben (carspot) und zusätzlich in
     // der Liste; der obere ist der, den ein Nutzer zuerst sieht.
     steps: [{ selector: '.carspot__side' }],
@@ -149,7 +149,7 @@ try {
 
 let browser;
 try {
-  browser = await chromium.launch({ args: ['--no-sandbox'] });
+  browser = await chromium.launch({ ...(process.env.WAI_CHROMIUM ? { executablePath: process.env.WAI_CHROMIUM } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 } catch (error) {
   bail('No controllable Chromium available in this environment.', String(error).split('\n').slice(0, 4).join('\n'));
 }
@@ -225,12 +225,11 @@ await page.evaluate(() => {
       name: 'Mein Auto · Säule B17',
       category: 'car',
       floorLabel: '−3',
-      // Drei Ebenen unter dem Gerät (3 m je Ebene) – daraus rechnet die App
-      // „Ziel liegt tiefer … ca. 3 Etage(n)", passend zur Bildunterschrift.
+      // Ein Höhenwert ist keine Aussage über die tatsächliche Etage.
       altitude: 402,
       zone: 'Zone B · 2,50 €/h',
       note: 'Rechts neben dem blauen Pfeiler, Ausgang Ost.',
-      parking: { startedAt: now - 95 * 60_000, limitMinutes: 120, reminderState: 'scheduled' },
+      parking: { startedAt: now - 95 * 60_000, limitMinutes: 120, reminderState: 'idle' },
       favorite: true,
       createdAt: now - 95 * 60_000,
     }),
@@ -264,9 +263,9 @@ await page.evaluate(() => {
       category: 'nature',
       note: 'Nach dem Bach links, an der Bank vorbei.',
       trail: [
-        { lat: 48.1349, lng: 11.5818, at: now - 3 * 3_600_000 - 480_000 },
-        { lat: 48.1352, lng: 11.5822, at: now - 3 * 3_600_000 - 360_000 },
-        { lat: 48.1354, lng: 11.5825, at: now - 3 * 3_600_000 - 240_000 },
+        { lat: 48.1349, lng: 11.5818, t: now - 3 * 3_600_000 - 480_000, accuracy: 6 },
+        { lat: 48.1352, lng: 11.5822, t: now - 3 * 3_600_000 - 360_000, accuracy: 6 },
+        { lat: 48.1354, lng: 11.5825, t: now - 3 * 3_600_000 - 240_000, accuracy: 6 },
       ],
       createdAt: now - 8 * 3_600_000,
       lat: 48.1349,
@@ -366,6 +365,7 @@ for (const shot of SHOTS) {
         ),
       })),
     );
+    layoutProblems.push(`${shot.slug}: ${missing.length} Navigationsschritt(e) nicht gefunden`);
     console.warn(`  ! ${shot.slug}: ${missing.length} Navigationsschritt(e) nicht gefunden`);
     console.warn(`      Karten im DOM: ${JSON.stringify(inventory).slice(0, 500)}`);
   }
@@ -552,6 +552,12 @@ for (const shot of SHOTS) {
 
 await browser.close();
 
+/** Duplicate signatures can otherwise publish multiple screenshots of one view. */
+const distinct = new Set(results.map((r) => r.seen.signature || r.seen.text.slice(0, 60)));
+if (distinct.size < results.length) {
+  layoutProblems.push(`Nur ${distinct.size} von ${results.length} Ansichten unterscheiden sich.`);
+}
+
 /** Der Bericht wird vor der Prüfung geschrieben – sonst fehlt er genau im Fehlerfall. */
 writeCaptureReport();
 
@@ -597,17 +603,6 @@ function writeCaptureReport() {
       2,
     )}\n`,
   );
-}
-
-/**
- * Zwei Bilder mit identischem Text sind kein Screenshot-Set, sondern ein Fehler.
- * Kein harter Abbruch: die Bilder existieren und sind prüfbar, und ein roter Lauf
- * ohne lesbares Log hilft niemandem weiter. Der Befund steht in capture.json und
- * im Exit-Status des Workflows.
- */
-const distinct = new Set(results.map((r) => r.seen.signature || r.seen.text.slice(0, 60)));
-if (distinct.size < results.length) {
-  console.warn(`\n! Nur ${distinct.size} von ${results.length} Ansichten unterscheiden sich — Navigation greift nicht überall.`);
 }
 
 console.log('\nVerify the set: node tools/check-store-listing.mjs');

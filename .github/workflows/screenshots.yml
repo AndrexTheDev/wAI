@@ -22,6 +22,15 @@ on:
       - 'packages/app/src/screens/**'
       - 'packages/app/src/styles/**'
       - 'tools/capture-store-screenshots.mjs'
+      - '.github/workflows/screenshots.yml'
+  pull_request:
+    paths:
+      - 'packages/app/src/screens/**'
+      - 'packages/app/src/styles/**'
+      - 'packages/app/src/store/**'
+      - 'packages/shared/src/**'
+      - 'tools/capture-store-screenshots.mjs'
+      - '.github/workflows/screenshots.yml'
 
 permissions:
   contents: write
@@ -38,9 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Test the event's exact commit (including the PR merge commit).
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
 
       - uses: actions/setup-node@v4
         with:
