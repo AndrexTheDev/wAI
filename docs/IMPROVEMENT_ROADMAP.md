@@ -1790,6 +1790,9 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   Daten. Ein negativer Browsertest reproduzierte den zuvor fehlenden Hinweis
   im Free-Tarif; weitere DE/EN-Fälle prüfen Free, ausgeschaltetes Pro-Signal,
   Kartenansicht und das Verschwinden des Hinweises nach geeigneten Messwerten.
+  Weitere DE/EN-Fälle importieren GPS- und Netzwerk-Altanker über den Backup-
+  Dialog: Quelle und Genauigkeit bleiben nach Import und Reload erhalten,
+  Ankunft, Ton und relevante Vibrationssignale bleiben dabei aus.
   Zugehörige Sensor-, Standort-, Backup- und Suchtests, `verify`, Webbuilds und
   die kritische synthetische Browser-Suite bestanden lokal. Die
   Quellenangabe und Genauigkeit sind nicht unabhängig überprüft (auch importierte
