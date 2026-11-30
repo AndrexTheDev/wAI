@@ -567,6 +567,144 @@ export const en: Widen<GermanDictionary> = {
     },
   },
   app: {
+    deviceTest: {
+      autoMath: 'Calculation',
+      autoCodec: 'Share code',
+      autoStorage: 'Local test storage',
+      autoBackup: 'Test backup',
+      autoStale: 'Detect stale location',
+      autoLegacy: 'Block legacy proximity',
+      autoLicense: 'Reject invalid license',
+      "open": "Test plan",
+      "title": "Device test – test build only",
+      "intro": "This is a separate test build. Pro is unlocked without purchase. Do not make real payments. Guidance is never a safety guarantee.",
+      "privacy": "The report stays on this device until you explicitly save or share it. It contains times, device/app information, results and optional notes, but no automatically collected coordinates, photos, audio or license keys. Only the most recent 500 events are kept. Review notes before sharing; do not enter personal data.",
+      "mode": "Test plan",
+      "modeHint": "Pro is simulated here; this does not test real license verification.",
+      "pro": "Test Pro",
+      "free": "Test Free",
+      "automatic": "Run automatic checks",
+      "autoDescription": "Checks simple calculations, a share-code round trip, a test backup, safety rules and a separate local storage value. Sensor and permission states are observations only, not passes. No real locations are recorded.",
+      "autoResult": "Automatic checks completed. Details are in the report.",
+      "steps": "Manual steps",
+      "stepHint": "Open a step, read its instructions, close the plan and test the app. Return here and select the result. “Not tested” remains open; “not possible” is not a pass.",
+      "pass": "Passed",
+      "fail": "Failed",
+      "skip": "Not possible",
+      "pending": "Not tested",
+      "previous": "Previous",
+      "next": "Next step",
+      "close": "Return to app",
+      "notes": "Observation (optional, no private data)",
+      "saveNote": "Save note",
+      "export": "Save report as file",
+      "share": "Share report",
+      "preview": "Review report before sharing",
+      "saved": "Report saved: {path}",
+      "saveFailed": "Saving failed. Try “Share report”.",
+      "shared": "Share dialog opened. Check the chosen app and confirm there.",
+      "shareFailed": "Sharing failed or was cancelled.",
+      "storageFailed": "The test log could not be saved persistently. Results may be lost on exit; share or save the report now.",
+      "notTested": "Not automatically tested",
+      "stepsList": {
+        "onboarding": {
+          "title": "First launch and permissions",
+          "body": "Recall the first launch: were the introduction and location request understandable? Note if not checked yet. You can change system permissions later in Android; nothing is reset automatically."
+        },
+        "location": {
+          "title": "Location outdoors",
+          "body": "Allow location outdoors and wait for a current location. Are the values roughly plausible? Also check the reported accuracy. Do not test in traffic."
+        },
+        "anchor": {
+          "title": "Create and edit an anchor",
+          "body": "Create a test anchor in a safe place. Open it, change its name, category and note, save and reopen it. Check that the values remain."
+        },
+        "photos": {
+          "title": "Camera and gallery",
+          "body": "Add an innocuous test photo using the camera. Check display and removal; if possible add an image from the gallery too. Do not use private pictures."
+        },
+        "voice": {
+          "title": "Voice note",
+          "body": "With the Pro test plan, record, play and delete a short innocuous voice note. Check microphone permission and whether sound is audible."
+        },
+        "multiple": {
+          "title": "Multiple anchors, search and favorites",
+          "body": "With Pro create at least four test anchors. Test search, sorting and favorites and check that each anchor can be opened individually."
+        },
+        "free": {
+          "title": "Free limits and Pro prompts",
+          "body": "Switch the test plan to Free. With more than three active anchors, check the notices and that existing data remains. Test Pro prompts without buying, then switch back to Pro."
+        },
+        "find": {
+          "title": "Finding your way back and compass",
+          "body": "Choose an anchor, move a few meters in a safe place and return. Check distance and arrow while turning; deviations and uncertain measurements are possible."
+        },
+        "weak": {
+          "title": "Weak or missing location",
+          "body": "Temporarily deny location in Android settings or test in a place with poor reception. Check warnings and that an old location is not shown as current. Restore permission afterwards."
+        },
+        "proximity": {
+          "title": "Proximity, sound and vibration",
+          "body": "Enable proximity feedback in Pro. Approach an anchor freshly saved with precise permission; check the displays and any enabled sound/vibration. The signal may pause when accuracy is poor."
+        },
+        "trail": {
+          "title": "Record a trail",
+          "body": "In guidance with Pro, start the trail, walk a little safely, stop and view it. If possible, check recovery after brief location loss."
+        },
+        "height": {
+          "title": "Height and floor",
+          "body": "Open the height view and check that available or missing values are clearly described as estimates. Heights and floors are not guaranteed."
+        },
+        "map": {
+          "title": "Map and offline use",
+          "body": "Open the map. Check that available map content is explained and missing offline maps are not presented as available. Check map and anchors again without internet later."
+        },
+        "backup": {
+          "title": "Export and import a backup",
+          "body": "Create a backup of test data in Settings. Import it deliberately and check the preview. Photos/audio files and settings are not fully restored; do not delete real data."
+        },
+        "share": {
+          "title": "Share an anchor",
+          "body": "Share a test anchor as a code or link and open it, if possible on a second device or in another app. Do not share real locations. If the normal app is installed Android may ask which app to use."
+        },
+        "timer": {
+          "title": "Parking timer and notification",
+          "body": "With Pro start a short test timer and allow notifications. Leave the app and wait for the notification. Stop the timer afterwards; notifications depend on Android and battery settings."
+        },
+        "torch": {
+          "title": "Torch",
+          "body": "Turn the light on and off. If no light exists or Android denies access, choose “Not possible” and add a short note."
+        },
+        "archive": {
+          "title": "Archive and delete",
+          "body": "Archive a test anchor, restore it from the archive and delete another test anchor. Check that the correct entry is affected. Use test data only."
+        },
+        "language": {
+          "title": "Language and display",
+          "body": "Switch between German and English in Settings. Check understandable and readable text and reachable buttons; restore your preferred language afterwards."
+        },
+        "accessibility": {
+          "title": "Accessibility",
+          "body": "If available, enlarge Android text and enable TalkBack. Check important buttons, reading order and reachability. Restore settings afterwards."
+        },
+        "offline": {
+          "title": "Airplane mode and restart",
+          "body": "Create a test anchor. Turn on airplane mode and verify Wi-Fi and mobile data are also off. Close the app fully, reopen offline and find the anchor. GPS may still work in airplane mode."
+        },
+        "lifecycle": {
+          "title": "Background and Back button",
+          "body": "During guidance leave the app, reopen it and use Android Back. Check that behavior is understandable and data remains."
+        },
+        "payment": {
+          "title": "License and purchase screen",
+          "body": "In the Free test plan inspect the Pro screen and text, but do not send money or enter real license keys. The test plan does not replace a later real license activation test."
+        },
+        "cleanup": {
+          "title": "Clean up",
+          "body": "First share or save the test report. Then delete only test anchors and media. Reset everything only if this test app contains no data you need."
+        }
+      }
+    },
     onboarding: {
       welcome: 'Welcome to wAI',
       subtitle: 'The anchor for your surroundings.',
@@ -757,7 +895,7 @@ export const en: Widen<GermanDictionary> = {
       proximity: 'Getting-closer signal',
       proximityPro: 'Getting-closer feedback is a Pro feature.',
       proximityLevel: 'Signal strength',
-      proximityPaused: 'Proximity signals paused: the location and anchor need reported accuracy above 0 and at most 8 m; approximate permission and step estimates are excluded. Even then, proximity is not guaranteed.',
+      proximityPaused: 'Arrival display and proximity signals paused: suitable source labels and reported accuracies above 0 and at most 8 m are required. Older GPS/network labels, approximate permission and manual or link-shared anchors are not sufficient. Creating a new anchor at the original location with precise permission may help; proximity remains uncertain.',
       compassHint: 'Hold the phone flat and move it in a figure eight if the arrow jumps.',
       headingLow: 'Compass inaccurate – please calibrate',
       farTitle: 'This anchor is {distance} away',
@@ -779,7 +917,7 @@ export const en: Widen<GermanDictionary> = {
       bearingUndefined: 'No unambiguous target bearing can be calculated from these coordinates. Distance and position are approximate; no direction arrow is shown.',
       bearingShort: 'No unambiguous target bearing',
       bearingOverlap: 'Accuracy ranges overlap: a direction cannot be meaningfully distinguished. The arrow and target bearing are hidden; these values are only estimates.',
-      bearingAccuracyUnknown: 'Accuracy for the location or anchor is unknown. Any direction shown may be far off.',
+      bearingAccuracyUnknown: 'The source or accuracy of the location or anchor is unknown or not comparable. Any direction shown may be far off.',
       unsupported: 'No reliable compass heading is available. Approximate distance and target bearing remain visible, but no direction arrow is shown.',
     },
     map: {

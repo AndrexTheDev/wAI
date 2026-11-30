@@ -4,6 +4,9 @@ import { AppProvider } from './store/AppStore';
 import { ToastProvider } from './ui/Toast';
 import { AppShell } from './screens/AppShell';
 import './styles/app.css';
+import { startDeviceTestLog } from './deviceTest/log';
+
+startDeviceTestLog();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root missing');

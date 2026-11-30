@@ -13,7 +13,7 @@ try {
       if (!sessionStorage.getItem('sound-fixture')) {
         sessionStorage.setItem('sound-fixture', 'yes');
         localStorage.setItem('wai.v1.settings', JSON.stringify({ locale, onboardingDone: true, proximityFeedback: true, hapticsOnly: true }));
-        localStorage.setItem('wai.v1.anchors', JSON.stringify([{ id: 'audio-test', name: 'Audio test', category: 'other', lat: 48.1, lng: 11.5, accuracy: 4, source: 'gps', createdAt: 10000, updatedAt: 10000, photos: [], voices: [], favorite: false, archived: false }]));
+        localStorage.setItem('wai.v1.anchors', JSON.stringify([{ id: 'audio-test', name: 'Audio test', category: 'other', lat: 48.1, lng: 11.5, accuracy: 4, source: 'device', createdAt: 10000, updatedAt: 10000, photos: [], voices: [], favorite: false, archived: false }]));
         localStorage.setItem('wai.v1.license', JSON.stringify(testPro));
       }
       window.soundFixture = { beeps: 0, haptics: [] };

@@ -48,6 +48,14 @@ export function isNewUsableFix(fix: GeoFix, now: number, lastTimestamp: number, 
 const usableAccuracy = (value: number | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
+/** Stored anchors can predate this version or carry untrusted source strings.
+ * Legacy `gps` and `network` do not establish permission provenance: older
+ * versions labeled all native fixes as GPS. Demo is comparable only to demo. */
+function comparableSources(fixSource: unknown, anchorSource: unknown, allowCoarse: boolean): boolean {
+  const compatibleDeviceLabel = (source: unknown) => source === 'device' || (allowCoarse && source === 'device-coarse');
+  return (compatibleDeviceLabel(fixSource) && compatibleDeviceLabel(anchorSource)) || (fixSource === 'demo' && anchorSource === 'demo');
+}
+
 /**
  * Overlap means the reported position circles admit coincident positions, so a
  * direction between the two estimated centres can be misleading. Treat missing
@@ -55,15 +63,14 @@ const usableAccuracy = (value: number | undefined): value is number =>
  * not a guarantee: the reported accuracy may itself be wrong.
  */
 export function directionAccuracy(distance: number, fix: GeoFix, anchor: Anchor): 'overlap' | 'separated' | 'unknown' {
-  if (!Number.isFinite(distance) || distance < 0 || fix.source === 'dead-reckoning' || anchor.source === 'dead-reckoning' ||
+  if (!Number.isFinite(distance) || distance < 0 || !comparableSources(fix.source, anchor.source, true) ||
       !usableAccuracy(fix.accuracy) || !usableAccuracy(anchor.accuracy)) return 'unknown';
   return distance <= fix.accuracy + anchor.accuracy ? 'overlap' : 'separated';
 }
 
 /** Conservative product policy, not proof that either location is accurate. */
 export function proximityEligible(fix: GeoFix, anchor: Anchor): boolean {
-  return fix.source !== 'device-coarse' && anchor.source !== 'device-coarse' &&
-    fix.source !== 'dead-reckoning' && anchor.source !== 'dead-reckoning' &&
+  return comparableSources(fix.source, anchor.source, false) &&
     usableAccuracy(fix.accuracy) && fix.accuracy <= 8 &&
     usableAccuracy(anchor.accuracy) && anchor.accuracy <= 8;
 }

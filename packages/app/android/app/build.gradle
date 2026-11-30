@@ -1,6 +1,15 @@
 apply plugin: 'com.android.application'
 
+// A device test must always have both the isolated Android id and test web assets.
+def waiTestAndroid = System.getenv('WAI_TEST_ANDROID') == '1'
+def waiTestWeb = System.getenv('VITE_WAI_TEST_BUILD') == '1'
+if (waiTestAndroid != waiTestWeb) throw new GradleException('Device-test Android and web flags must match')
+
 android {
+    // Never create release variants from a build containing the Pro test bypass.
+    variantFilter { variant ->
+        if (waiTestAndroid && variant.buildType.name == 'release') setIgnore(true)
+    }
     namespace = "dev.andrexthedev.wai"
     compileSdk = rootProject.ext.compileSdkVersion
 
@@ -10,6 +19,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
+        manifestPlaceholders.appLabel = "@string/app_name"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             // Keep the packaged assets lean: wAI ships no maps, no fonts, no analytics.
@@ -37,7 +47,9 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix ""
+            // Isolate device-test data from production and ordinary previews.
+            applicationIdSuffix waiTestAndroid ? ".test" : ""
+            if (waiTestAndroid) manifestPlaceholders.appLabel = "wAI Test"
             versionNameSuffix "-debug"
             minifyEnabled false
         }

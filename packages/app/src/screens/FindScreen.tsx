@@ -292,6 +292,12 @@ export function FindScreen({
       </div>
 
       <div className="guide">
+        {!proximityEligible(fix, current) && (
+          <div className="banner banner--warn" role="status">
+            <Info size={16} />
+            <div className="banner__body"><span>{t('app.find.proximityPaused')}</span></div>
+          </div>
+        )}
         {(fix.source === 'device-coarse' || current.source === 'device-coarse' || (current.source === 'import' && current.accuracy === undefined)) && (
           <div className="banner banner--warn" role="status">
             <Info size={16} />
@@ -604,7 +610,6 @@ export function FindScreen({
                 {tier === 0 ? '—' : `${tier}/4`}
               </span>
             </div>
-            {proximityOn && !proximityEligible(fix, current) && <span className="tile__sub" role="status">{t('app.find.proximityPaused')}</span>}
             <button
               type="button"
               className={`btn btn--xs ${proximityOn ? 'btn--primary' : ''}`}

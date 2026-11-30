@@ -565,6 +565,144 @@ export const de = {
     },
   },
   app: {
+    deviceTest: {
+      autoMath: 'Berechnung',
+      autoCodec: 'Teilen-Code',
+      autoStorage: 'Lokaler Testspeicher',
+      autoBackup: 'Test-Backup',
+      autoStale: 'Veralteten Standort erkennen',
+      autoLegacy: 'Altanker-Signal blockieren',
+      autoLicense: 'Ungültige Lizenz ablehnen',
+      "open": "Testplan",
+      "title": "Gerätetest – nur Testversion",
+      "intro": "Diese App ist eine separate Testversion. Pro ist ohne Kauf freigeschaltet. Keine echten Zahlungen ausführen. Orientierung ist nie eine Sicherheitsgarantie.",
+      "privacy": "Der Bericht bleibt auf dem Gerät, bis du ihn ausdrücklich speicherst oder teilst. Er enthält Zeitpunkte, Geräte-/App-Informationen, Status und freiwillige Notizen, aber keine automatisch erfassten Koordinaten, Fotos, Audiodaten oder Lizenzschlüssel. Höchstens die letzten 500 Ereignisse bleiben erhalten. Notizen vor dem Teilen prüfen; keine persönlichen Daten eintragen.",
+      "mode": "Test-Tarif",
+      "modeHint": "Pro wird hier nur simuliert; die echte Lizenzprüfung wird dadurch nicht getestet.",
+      "pro": "Pro testen",
+      "free": "Free testen",
+      "automatic": "Automatische Kurzprüfung starten",
+      "autoDescription": "Prüft einfache Berechnungen, Teilen-Code, ein Test-Backup, Sicherheitsregeln und einen separaten lokalen Speicherwert. Sensor- und Berechtigungsstatus werden nur erfasst, nicht als bestanden gewertet. Keine echten Positionen werden aufgezeichnet.",
+      "autoResult": "Automatische Prüfung abgeschlossen. Einzelheiten stehen im Bericht.",
+      "steps": "Manuelle Schritte",
+      "stepHint": "Schritt öffnen, Anweisung lesen, Testplan schließen und in der App ausführen. Danach hierher zurückkehren und Ergebnis auswählen. „Nicht geprüft“ bleibt offen; „nicht möglich“ ist kein Bestehen.",
+      "pass": "Bestanden",
+      "fail": "Fehlgeschlagen",
+      "skip": "Nicht möglich",
+      "pending": "Nicht geprüft",
+      "previous": "Zurück",
+      "next": "Nächster Schritt",
+      "close": "Zur App wechseln",
+      "notes": "Beobachtung (freiwillig, keine privaten Daten)",
+      "saveNote": "Notiz speichern",
+      "export": "Bericht als Datei speichern",
+      "share": "Bericht teilen",
+      "preview": "Bericht vor dem Teilen ansehen",
+      "saved": "Bericht gespeichert: {path}",
+      "saveFailed": "Speichern fehlgeschlagen. Versuche „Bericht teilen“.",
+      "shared": "Teilen aufgerufen. Prüfe die gewählte App und bestätige dort.",
+      "shareFailed": "Teilen fehlgeschlagen oder abgebrochen.",
+      "storageFailed": "Testprotokoll konnte nicht dauerhaft gespeichert werden. Ergebnisse können beim Schließen verloren gehen; Bericht jetzt teilen oder speichern.",
+      "notTested": "Nicht automatisch getestet",
+      "stepsList": {
+        "onboarding": {
+          "title": "Erster Start und Berechtigungen",
+          "body": "Erinnere dich an den ersten Start: Waren Einleitung und Standortfrage verständlich? Falls noch nicht geprüft, notiere das. Die Systemberechtigungen kannst du später in Android ändern; nichts automatisch zurücksetzen."
+        },
+        "location": {
+          "title": "Standort draußen",
+          "body": "Draußen Standort erlauben und warten, bis ein aktueller Standort angezeigt wird. Stimmen die Angaben grob? Prüfe auch die Anzeige der geschätzten Genauigkeit. Keine Wege im Straßenverkehr testen."
+        },
+        "anchor": {
+          "title": "Anker setzen und bearbeiten",
+          "body": "Setze einen Testanker an einem sicheren Ort. Öffne ihn, ändere Name, Kategorie und Notiz, speichere und öffne ihn erneut. Prüfe, ob die Angaben erhalten sind."
+        },
+        "photos": {
+          "title": "Foto und Galerie",
+          "body": "Füge ein unverfängliches Testfoto per Kamera hinzu. Prüfe Anzeige und Entfernen; falls möglich, füge auch ein Bild aus der Galerie hinzu. Keine privaten Bilder verwenden."
+        },
+        "voice": {
+          "title": "Sprachnotiz",
+          "body": "Mit Test-Tarif Pro eine kurze unverfängliche Sprachnotiz aufnehmen, abspielen und löschen. Prüfe Mikrofonberechtigung und ob Ton zu hören ist."
+        },
+        "multiple": {
+          "title": "Mehrere Anker, Suche und Favoriten",
+          "body": "Mit Pro mindestens vier Testanker anlegen. Suche, Sortierung und Favorit testen und prüfen, ob jeder Anker einzeln geöffnet werden kann."
+        },
+        "free": {
+          "title": "Free-Grenzen und Pro-Hinweise",
+          "body": "Im Testplan auf Free wechseln. Prüfe bei mehr als drei aktiven Ankern die Hinweise und ob bestehende Daten erhalten bleiben. Teste die Pro-Hinweise ohne Kauf; danach wieder auf Pro wechseln."
+        },
+        "find": {
+          "title": "Zurückfinden und Kompass",
+          "body": "Wähle einen Anker als Ziel, entferne dich an einem sicheren Ort einige Meter und gehe zurück. Prüfe Entfernung und Pfeil durch Drehen; Abweichungen und unsichere Messwerte sind möglich."
+        },
+        "weak": {
+          "title": "Schwacher oder fehlender Standort",
+          "body": "Verweigere die Standortberechtigung vorübergehend in den Android-Einstellungen oder teste an einem Ort mit schlechtem Empfang. Prüfe Hinweise und dass kein alter Standort als aktuell ausgegeben wird. Danach Berechtigung wiederherstellen."
+        },
+        "proximity": {
+          "title": "Näherung und Ton/Vibration",
+          "body": "In Pro das Näherungssignal aktivieren. Nähere dich einem frisch bei präziser Freigabe gesetzten Anker; prüfe Anzeigen und, wenn freigegeben, Ton/Vibration. Bei schlechter Genauigkeit darf das Signal pausieren."
+        },
+        "trail": {
+          "title": "Spur aufnehmen",
+          "body": "In der Rückführung mit Pro die Spur starten, sicher ein Stück gehen, stoppen und ansehen. Prüfe Wiederaufnahme nach kurzzeitigem Standortverlust, soweit auf deinem Gerät möglich."
+        },
+        "height": {
+          "title": "Höhe und Etage",
+          "body": "Öffne die Höhenansicht und prüfe, ob verfügbare oder fehlende Angaben nachvollziehbar als Schätzung dargestellt werden. Etagen und Höhen sind keine Garantie."
+        },
+        "map": {
+          "title": "Karte und Offline-Verhalten",
+          "body": "Öffne die Karte. Prüfe, ob vorhandene Karteninhalte erklärt werden; fehlende Offline-Karten dürfen nicht als vorhanden erscheinen. Prüfe Karte und Anker später ohne Internet erneut."
+        },
+        "backup": {
+          "title": "Sicherung exportieren und importieren",
+          "body": "Erstelle über Einstellungen eine Sicherung mit Testdaten. Importiere sie kontrolliert und prüfe die Vorschau. Fotos/Audiodateien und Einstellungen werden nicht vollständig wiederhergestellt; keine echten Daten löschen."
+        },
+        "share": {
+          "title": "Anker teilen",
+          "body": "Teile einen Testanker als Code oder Link und öffne ihn, soweit möglich, auf einem zweiten Gerät oder in einer anderen App. Keine echten Standorte teilen. Bei installierter normaler App kann Android nach der Ziel-App fragen."
+        },
+        "timer": {
+          "title": "Parktimer und Mitteilung",
+          "body": "Mit Pro einen kurzen Testtimer starten und Benachrichtigungen erlauben. App verlassen und auf die Mitteilung warten. Danach Timer stoppen; Benachrichtigungen hängen von Android und Energiespareinstellungen ab."
+        },
+        "torch": {
+          "title": "Taschenlampe",
+          "body": "Lampe ein- und wieder ausschalten. Ist keine Lampe vorhanden oder verweigert Android den Zugriff, „Nicht möglich“ wählen und kurz notieren."
+        },
+        "archive": {
+          "title": "Archiv und Löschen",
+          "body": "Einen Testanker archivieren, im Archiv wiederherstellen und einen anderen Testanker löschen. Prüfe, ob der richtige Eintrag betroffen ist. Nur Testdaten verwenden."
+        },
+        "language": {
+          "title": "Sprache und Anzeige",
+          "body": "In den Einstellungen zwischen Deutsch und Englisch wechseln. Prüfe Verständlichkeit, lesbare Texte und erreichbare Knöpfe; danach Sprache nach Wunsch zurückstellen."
+        },
+        "accessibility": {
+          "title": "Bedienbarkeit",
+          "body": "Falls verfügbar, Android-Schrift vergrößern und TalkBack einschalten. Prüfe wichtige Knöpfe, Lesereihenfolge und ob Bedienelemente erreichbar bleiben. Danach Einstellungen zurückstellen."
+        },
+        "offline": {
+          "title": "Flugmodus und Neustart",
+          "body": "Testanker anlegen. Flugmodus einschalten und zusätzlich WLAN und mobile Daten prüfen. App vollständig schließen, offline öffnen und den Anker suchen. GPS kann im Flugmodus trotzdem funktionieren."
+        },
+        "lifecycle": {
+          "title": "Hintergrund und Zurück-Taste",
+          "body": "Während einer Rückführung App verlassen, wieder öffnen und Android-Zurück verwenden. Prüfe, ob die App nachvollziehbar reagiert und Daten erhalten bleiben."
+        },
+        "payment": {
+          "title": "Lizenz- und Kaufbildschirm",
+          "body": "Im Free-Testtarif Pro-Bildschirm und Texte prüfen, aber kein Geld senden und keine echten Lizenzschlüssel eingeben. Der Testtarif ersetzt nicht die spätere Prüfung der echten Lizenzaktivierung."
+        },
+        "cleanup": {
+          "title": "Aufräumen",
+          "body": "Erst den Testbericht teilen oder speichern. Dann ausschließlich Testanker und Testmedien löschen. Ein vollständiges Zurücksetzen nur ausführen, wenn keine benötigten Daten in dieser Test-App liegen."
+        }
+      }
+    },
     onboarding: {
       welcome: 'Willkommen bei wAI',
       subtitle: 'Der Anker für deine Umgebung.',
@@ -755,7 +893,7 @@ export const de = {
       proximity: 'Näher-dran-Signal',
       proximityPro: 'Näher-dran-Feedback ist eine Pro-Funktion.',
       proximityLevel: 'Signalstärke',
-      proximityPaused: 'Näherungssignale pausiert: Standort und Anker benötigen eine gemeldete Genauigkeit über 0 bis höchstens 8 m; grobe Freigabe und Schrittschätzung sind ausgeschlossen. Auch dann ist Nähe nicht garantiert.',
+      proximityPaused: 'Ankunftsanzeige und Näherungssignale pausiert: Benötigt werden geeignete Quellenangaben und gemeldete Genauigkeiten über 0 bis höchstens 8 m. Ältere GPS-/Netzwerkangaben, grobe Freigabe sowie manuelle oder per Link geteilte Anker reichen nicht aus. Am ursprünglichen Ort kann ein neuer Anker mit präziser Freigabe helfen; Nähe bleibt ungewiss.',
       compassHint: 'Halte das Handy flach und bewege es in einer Acht, wenn der Pfeil springt.',
       headingLow: 'Kompass ungenau – bitte kalibrieren',
       farTitle: 'Der Anker liegt {distance} entfernt',
@@ -777,7 +915,7 @@ export const de = {
       bearingUndefined: 'Keine eindeutige Zielpeilung für diese Koordinaten berechenbar. Entfernung und Position sind nur Näherungen; ein Richtungspfeil wird nicht angezeigt.',
       bearingShort: 'Keine eindeutige Zielpeilung',
       bearingOverlap: 'Genauigkeitsbereiche überlappen: Eine Richtung ist daraus nicht sinnvoll unterscheidbar. Der Pfeil und die Zielpeilung werden ausgeblendet; die Angaben sind nur Schätzungen.',
-      bearingAccuracyUnknown: 'Genauigkeit für Standort oder Anker unbekannt. Eine angezeigte Richtung kann stark abweichen.',
+      bearingAccuracyUnknown: 'Herkunft oder Genauigkeit von Standort oder Anker ist unbekannt oder nicht vergleichbar. Eine angezeigte Richtung kann stark abweichen.',
       unsupported: 'Keine verlässliche Kompassrichtung verfügbar. Entfernung und Zielpeilung sind weiterhin ungefähr sichtbar; ein Richtungspfeil wird nicht angezeigt.',
     },
     map: {

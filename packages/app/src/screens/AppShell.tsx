@@ -18,6 +18,8 @@ import { ShareSheet } from './ShareSheet';
 import { HelpSheet } from './HelpSheet';
 import { ParkingTimerSheet } from './ParkingTimerSheet';
 import { Onboarding } from './Onboarding';
+import { DeviceTestWizard } from '../deviceTest/DeviceTestWizard';
+import { logTestEvent } from '../deviceTest/log';
 import {
   Brand as BrandIcon,
   Anchor as AnchorIcon,
@@ -72,6 +74,18 @@ export function AppShell() {
   }, [storageProblem, t, toast.show]);
 
   const [tab, setTab] = useState<Tab>('anchors');
+  const [deviceTestOpen, setDeviceTestOpen] = useState(false);
+  useEffect(() => {
+    if (import.meta.env.VITE_WAI_TEST_BUILD === '1') logTestEvent('screen', { data: { screen: tab } });
+  }, [tab]);
+  const accuracyClass = !fix?.accuracy ? 'missing' : fix.accuracy <= 8 ? 'at-most-8m' : 'over-8m';
+  const headingAvailable = sensors.heading !== null;
+  useEffect(() => {
+    if (import.meta.env.VITE_WAI_TEST_BUILD === '1') logTestEvent('app-state', { data: {
+      fixAvailable: Boolean(fix), source: fix?.source ?? null, accuracyClass, headingAvailable,
+      storageProblem, storageConflict, plan, demo,
+    } });
+  }, [Boolean(fix), fix?.source, accuracyClass, headingAvailable, storageProblem, storageConflict, plan, demo]);
   const [selected, setSelected] = useState<Anchor | null>(null);
   const [editing, setEditing] = useState<{ anchor: Anchor | null; mode: 'create' | 'edit' }>({
     anchor: null,
@@ -594,7 +608,13 @@ export function AppShell() {
             <span className="tab__label">{item.label}</span>
           </button>
         ))}
+        {import.meta.env.VITE_WAI_TEST_BUILD === '1' && (
+          <button type="button" className="tab" onClick={() => setDeviceTestOpen(true)}>
+            <span className="tab__icon"><Check size={20} /></span><span className="tab__label">{t('app.deviceTest.open')}</span>
+          </button>
+        )}
       </nav>
+      {import.meta.env.VITE_WAI_TEST_BUILD === '1' && <DeviceTestWizard open={deviceTestOpen} onClose={() => setDeviceTestOpen(false)} />}
 
       <AnchorEditor
         anchor={editingAnchor}
