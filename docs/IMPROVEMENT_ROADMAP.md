@@ -1651,3 +1651,29 @@ Versprechen passt und einen durch Tests oder reale Nutzung belegten Bedarf löst
   simulierte Daten/Bridges und ist kein Datenschutz-, Rechts- oder
   Sicherheitszertifikat. Installation und Ablauf auf GitHub-Runnern müssen
   noch durch einen tatsächlichen Branch-/PR-Lauf bestätigt werden.
+
+
+## Fortschritt: unbekannte Kategorien bei lokaler Wiederherstellung
+
+- Beim Review reproduziert: Die lokale Validierung erhält bewusst unbekannte
+  Kategorien. Namen wie `__proto__` trafen aber beim Icon-Lookup geerbte
+  Objekt-Eigenschaften und konnten die gesamte Ankeransicht abstürzen lassen.
+  Auch gewöhnliche unbekannte Kategorien führten zu rohen Übersetzungspfaden.
+- Ankerliste, Archiv und Zielauswahl zeigen jetzt in DE/EN „Unbekannte
+  Kategorie“ mit einem sicheren Ersatzsymbol. Der gespeicherte Wert wird nicht
+  verändert. Im Editor wird dies erklärt; nur eine bewusste Kategorieauswahl
+  und das Speichern ersetzt ihn. Share-Code/Link/Datei bleiben für solche
+  Anker gesperrt, da der Empfänger den Wert sonst still in „Sonstiges“
+  umwandelt. Der normale Backup-Export enthält den ursprünglichen Wert; ein
+  Backup mit unbekannter Kategorie ist derzeit nicht regulär importierbar
+  und wird bei der Exportvorprüfung als nicht geeignet gemeldet.
+- `test:unknown-categories` prüft DE/EN mit synthetischer Standort-Bridge,
+  Prototypnamen und künftigen Werten, Liste, Archiv, Zielauswahl, Editor,
+  Reload, Share-Sperre und ausdrücklicher Umstellung. Die kritische
+  Browser-CI umfasst damit 24 Skripte. Zugehörige Speicher-/Share-/UI-Tests
+  bestanden. Ein anderer UI-Test lief einmal beim Klick in einen Timeout und
+  bestand isoliert; das Risiko gelegentlicher Browser-Testflakiness bleibt.
+- Der vorige Draft-Stand `9c2a81a` hat die GitHub-PR-CI einschließlich
+  Browser-Suite, Android-Build, Layout und Trefferflächen bestanden. Der neue
+  Stand braucht erneut CI und Review. Simulatorprüfungen sind kein Nachweis
+  für echte Android-Geräte, Persistenz bei Prozessabbruch oder Release-Reife.

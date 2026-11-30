@@ -10,6 +10,7 @@ import {
 import { useApp, makePhotoRef, makeVoiceRef } from '../store/AppStore';
 import { parkingConsent } from '../store/parkingConsent';
 import { useT } from '../i18n/useT';
+import { isKnownCategory } from './category';
 import { Sheet } from '../ui/Sheet';
 import { ConfirmDialog } from '../ui/Confirm';
 import { useToast } from '../ui/Toast';
@@ -311,6 +312,7 @@ export function AnchorEditor({
 
       <div className="field">
         <span className="field__label">{t('app.anchor.category')}</span>
+        {!isKnownCategory(draft.category) && <p className="muted">{t('app.anchor.unknownCategoryEditor')}</p>}
         <div className="category-grid">
           {CATEGORIES.map((category) => {
             const Icon = CATEGORY_ICONS[category];

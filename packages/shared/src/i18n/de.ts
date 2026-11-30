@@ -665,6 +665,8 @@ export const de = {
       name: 'Titel',
       namePlaceholder: 'z. B. Auto Ebene 3, Säule B17',
       category: 'Kategorie',
+      unknownCategory: 'Unbekannte Kategorie',
+      unknownCategoryEditor: 'Die unbekannte Kategorie bleibt erhalten, bis du eine andere auswählst und speicherst.',
       categories: {
         car: 'Auto',
         tent: 'Zelt',
@@ -855,6 +857,7 @@ export const de = {
       asText: 'Als Text',
       codeHint: 'Der Code steckt auch im Link – er ist nur die kurze Form.',
       codeContents: 'Code und Link enthalten Name, Kategorie, Koordinaten, Erstellungszeit und gegebenenfalls Höhe. Der Schalter steuert Notiz und Zone, auch in der Datei; Code und Link enthalten weder Medien noch Standortgenauigkeit oder Berechtigungsart. Herkunft und Inhalt sind nicht geprüft.',
+      unknownCategory: 'Diese Kategorie kann nicht unverändert geteilt werden. Wähle und speichere zuerst eine unterstützte Kategorie.',
       codeTooLong: 'Code nicht teilbar: Prüfe die Ankerdaten und kürze gegebenenfalls Name, Notiz oder Zone.',
       qrError: 'QR-Code konnte nicht erstellt werden. Kürze die Notiz oder teile den Link.',
       asLink: 'Als Link',

@@ -90,6 +90,7 @@
     "test:share-preview": "node tools/test-share-preview.mjs",
     "test:android-back": "node tools/test-android-back.mjs",
     "test:stored-anchors-unit": "node --import tsx --test tools/test-stored-anchors-unit.mjs",
+    "test:unknown-categories": "node tools/test-unknown-categories.mjs",
     "test:stored-anchors": "node tools/test-stored-anchors.mjs",
     "test:location-startup": "node tools/test-location-startup.mjs",
     "test:location-permission": "node --import tsx --test tools/test-location-permission.mjs",

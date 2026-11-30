@@ -667,6 +667,8 @@ export const en: Widen<GermanDictionary> = {
       name: 'Title',
       namePlaceholder: 'e.g. Car level 3, pillar B17',
       category: 'Category',
+      unknownCategory: 'Unknown category',
+      unknownCategoryEditor: 'The unknown category is retained until you select and save another one.',
       categories: {
         car: 'Car',
         tent: 'Tent',
@@ -855,6 +857,7 @@ export const en: Widen<GermanDictionary> = {
       asText: 'As text',
       codeHint: 'The code is inside the link too – this is just the short form.',
       codeContents: 'Code and link contain name, category, coordinates, creation time and altitude when available. The switch controls note and zone, including in the file; code and link contain no media, location accuracy or permission level. Origin and contents are not verified.',
+      unknownCategory: 'This category cannot be shared unchanged. First select and save a supported category.',
       codeTooLong: 'Cannot share this code: check the anchor data and shorten its name, note or zone if needed.',
       qrError: 'Could not create a QR code. Shorten the note or share the link.',
       asLink: 'As link',

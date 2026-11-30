@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 export const criticalBrowserTests = Object.freeze([
   'anchor-priority', 'anchor-commit-ui', 'anchor-queue', 'anchor-ids',
   'share-ids', 'share-intake', 'browser-safety', 'backup-copies',
-  'backup-media-identities', 'import-storage', 'multitab-storage', 'stored-anchors',
+  'backup-media-identities', 'import-storage', 'multitab-storage', 'stored-anchors', 'unknown-categories',
   'media-ids', 'photo-lifecycle', 'photo-browser', 'media-display',
   'parking-reminder', 'parking-deletion', 'android-back', 'sensor-lifecycle',
   'trail-gaps', 'trail-capacity', 'proximity-accuracy',

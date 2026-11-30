@@ -27,6 +27,7 @@ import {
 } from '../ui/icons';
 import { EmptyState } from './EmptyState';
 import { CarSpotCard } from './CarSpotCard';
+import { categoryLabel, isKnownCategory } from './category';
 
 type Sort = 'newest' | 'oldest' | 'nearest' | 'name';
 
@@ -338,7 +339,7 @@ export function AnchorCard({
   t: ReturnType<typeof useT>['t'];
 }) {
   const { distance: fmtDistance } = useUnits();
-  const Icon = CATEGORY_ICONS[anchor.category] ?? CATEGORY_ICONS.other;
+  const Icon = isKnownCategory(anchor.category) ? CATEGORY_ICONS[anchor.category] : CATEGORY_ICONS.other;
   const distance =
     originLat !== undefined && originLng !== undefined
       ? fmtDistance(distanceMeters({ lat: originLat, lng: originLng }, anchor))
@@ -363,7 +364,7 @@ export function AnchorCard({
         <span className="anchor-card__main">
           <span className="anchor-card__title">{anchor.name || t('app.anchor.untitled')}</span>
           <span className="anchor-card__meta">
-            <span>{t(`app.anchor.categories.${anchor.category}`)}</span>
+            <span>{categoryLabel(anchor.category, t)}</span>
             {anchor.parking && (
               <span>
                 <Timer size={10} /> {formatDuration(parking.elapsed, locale)}

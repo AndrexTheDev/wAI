@@ -46,6 +46,7 @@ import {
   Map as MapIcon,
 } from '../ui/icons';
 import { EmptyState } from './EmptyState';
+import { categoryLabel } from './category';
 
 /**
  * Guidance screen: compass, altitude readings, breadcrumb trail, photo reference
@@ -198,7 +199,7 @@ export function FindScreen({
               <button key={item.id} type="button" className="btn btn--block" onClick={() => onChoose(item)}>
                 <AnchorIcon size={14} /> {item.name || t('app.anchor.untitled')}
                 <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>
-                  {t(`app.anchor.categories.${item.category}`)}
+                  {categoryLabel(item.category, t)}
                 </span>
               </button>
             ))}
@@ -266,7 +267,7 @@ export function FindScreen({
             {current.name || t('app.anchor.untitled')}
           </span>
           <span className="topbar__sub">
-            {t(`app.anchor.categories.${current.category}`)}{showBearing && guidance?.bearing != null && <> · {formatBearing(guidance.bearing, locale)}</>}
+            {categoryLabel(current.category, t)}{showBearing && guidance?.bearing != null && <> · {formatBearing(guidance.bearing, locale)}</>}
           </span>
         </div>
         {/* The torch belongs here and not only in settings: you need it while

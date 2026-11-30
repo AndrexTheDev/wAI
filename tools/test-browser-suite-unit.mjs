@@ -14,7 +14,7 @@ test('browser manifest is explicit, unique and all listed scripts exist', async 
     assert.match(name, /^[a-z0-9-]+$/);
     assert.ok((await readFile(path.join(root, 'tools', `test-${name}.mjs`), 'utf8')).length > 0);
   }
-  for (const required of ['anchor-priority', 'browser-safety', 'multitab-storage', 'parking-reminder', 'sensor-lifecycle', 'trail-capacity']) {
+  for (const required of ['anchor-priority', 'browser-safety', 'multitab-storage', 'unknown-categories', 'parking-reminder', 'sensor-lifecycle', 'trail-capacity']) {
     assert.ok(criticalBrowserTests.includes(required));
   }
 });

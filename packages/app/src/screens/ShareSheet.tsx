@@ -10,6 +10,7 @@ import {
 } from '@wai/shared';
 import { useApp } from '../store/AppStore';
 import { anchorFromShareCode } from '../store/shareImport';
+import { isKnownCategory } from './category';
 import { useT } from '../i18n/useT';
 import { useToast } from '../ui/Toast';
 import { Sheet } from '../ui/Sheet';
@@ -47,7 +48,7 @@ export function ShareSheet({
   // Reject an unusable or silently truncated export instead of showing a code
   // that the recipient cannot import unchanged.
   const validCode = useMemo(() => {
-    if (!anchor || !decodeSharePayload(code)) return false;
+    if (!anchor || !isKnownCategory(anchor.category) || !decodeSharePayload(code)) return false;
     return anchor.name.length <= 120 && (!includeNote || ((anchor.note?.length ?? 0) <= 2000 && (anchor.zone?.length ?? 0) <= 200));
   }, [anchor, code, includeNote]);
   /**
@@ -165,7 +166,7 @@ export function ShareSheet({
     >
       <p className="muted">{t('app.share.subtitle')}</p>
       <p className="muted">{t('app.share.codeContents')}</p>
-      {!validCode && <p role="alert" className="banner banner--warn">{t('app.share.codeTooLong')}</p>}
+      {!validCode && <p role="alert" className="banner banner--warn">{t(isKnownCategory(anchor.category) ? 'app.share.codeTooLong' : 'app.share.unknownCategory')}</p>}
 
       <div className="card">
         <div className="row row--between">
@@ -197,8 +198,8 @@ export function ShareSheet({
           gekürzt, in einer Zeile, mit Kopierknopf. Der vollständige Code bleibt
           über „Kopieren" und den Link zugänglich.
         */}
-        <code className="share__code mono" title={code}>
-          {code.slice(0, 18)}…{code.slice(-6)}
+        <code className="share__code mono" title={validCode ? code : undefined}>
+          {validCode ? `${code.slice(0, 18)}…${code.slice(-6)}` : '—'}
         </code>
         <div className="row" style={{ marginTop: 8 }}>
           <button
@@ -225,8 +226,8 @@ export function ShareSheet({
         <div className="row row--between">
           <span className="field__label">{t('app.share.asLink')}</span>
         </div>
-        <code className="share__code mono" title={shareLink}>
-          {`${shareLink.slice(0, 34)}…${shareLink.slice(-8)}`}
+        <code className="share__code mono" title={validCode ? shareLink : undefined}>
+          {validCode ? `${shareLink.slice(0, 34)}…${shareLink.slice(-8)}` : '—'}
         </code>
         <div className="row" style={{ marginTop: 8 }}>
           <button type="button" className="btn btn--xs" disabled={!validCode} onClick={() => void copyLink()}>
